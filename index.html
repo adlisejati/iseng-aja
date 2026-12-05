@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Tasks — Daily Workspace</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23202020' stroke='%232F2F2F' stroke-width='2'/%3E%3Cpath d='M10 16.5l4 4 8-9' fill='none' stroke='%23EBEBEB' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Sidebar (240px, collapsible) -->
+    <aside id="sidebar" class="sidebar" aria-label="Navigasi Workspace">
+      <div class="sidebar-top">
+        <div class="workspace-brand">
+          <span class="workspace-avatar" aria-hidden="true">D</span>
+          <span class="workspace-name">Daily Workspace</span>
+        </div>
+        <button type="button" id="sidebar-collapse-btn" class="icon-btn" title="Tutup sidebar" aria-label="Tutup sidebar">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="11 17 6 12 11 7"></polyline>
+            <polyline points="18 17 13 12 18 7"></polyline>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <button type="button" id="open-search-btn" class="sidebar-item sidebar-search-btn">
+          <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span class="sidebar-item-label">Search</span>
+          <kbd class="kbd-hint mono">Ctrl+K</kbd>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Halaman">
+        <div class="sidebar-group-label">Workspace</div>
+        <ul id="sidebar-pages" class="sidebar-list">
+          <li>
+            <button type="button" class="sidebar-item is-active" data-page="tasks">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+              <span id="sidebar-tasks-label" class="sidebar-item-label">Daily Tasks</span>
+              <span id="sidebar-tasks-count" class="sidebar-count mono">0</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sidebar-item" data-page="notes">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+              <span class="sidebar-item-label">Catatan Kilat</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sidebar-item" data-page="archive">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                <rect x="1" y="3" width="22" height="5"></rect>
+                <line x1="10" y1="12" x2="14" y2="12"></line>
+              </svg>
+              <span class="sidebar-item-label">Arsip Selesai</span>
+              <span id="sidebar-archive-count" class="sidebar-count mono">0</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <!-- Mini Progress Summary -->
+      <div class="sidebar-footer">
+        <div class="mini-progress-card">
+          <div class="mini-progress-header">
+            <span class="mini-progress-label">Progres Hari Ini</span>
+            <span id="sidebar-progress-text" class="mini-progress-value mono">0/0</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="sidebar-progress-fill" class="progress-fill"></div>
+          </div>
+          <div class="mini-progress-meta">
+            <span>Prioritas</span>
+            <span id="sidebar-priority-text" class="mono">0/3</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area (Topbar + Page Canvas) -->
+    <div class="main-shell">
+      <!-- Slim Topbar (44px, sticky) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="sidebar-toggle-btn" class="icon-btn" title="Buka/Tutup sidebar" aria-label="Buka atau tutup sidebar">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+            </svg>
+          </button>
+
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <span class="breadcrumb-root">Daily Workspace</span>
+            <span class="breadcrumb-sep" aria-hidden="true">/</span>
+            <span id="breadcrumb-current" class="breadcrumb-current">Daily Tasks</span>
+          </nav>
+        </div>
+
+        <div class="topbar-right">
+          <span id="save-status" class="save-status mono" aria-live="polite">Tersimpan</span>
+
+          <button type="button" id="toggle-cover-btn" class="topbar-btn is-active" aria-pressed="true" aria-label="Tampilkan atau sembunyikan Cover" title="Toggle Cover">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <span>Cover</span>
+          </button>
+
+          <button type="button" id="toggle-width-btn" class="topbar-btn" aria-pressed="false" aria-label="Aktifkan atau matikan Full Width" title="Toggle Full Width">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span>Full Width</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Page Canvas -->
+      <main id="page-scroller" class="page-scroller">
+        <!-- Cover Banner (130px, 3 dark presets) -->
+        <div id="cover-banner" class="cover-banner cover-preset-1">
+          <div class="cover-actions-inner">
+            <button type="button" id="change-cover-btn" class="cover-change-btn">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                <path d="M3 15l6-6 4 4 4-4 4 4"></path>
+              </svg>
+              <span>Ganti Cover</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- =========================================
+             PAGE 1: DAILY TASKS
+             ========================================= -->
+        <div id="page-tasks" class="page-canvas">
+          <!-- Page Header -->
+          <div class="page-header">
+            <div class="page-icon-wrap" aria-hidden="true">
+              <svg class="icon page-icon-svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+            </div>
+            <h1
+              id="page-title-tasks"
+              class="page-title"
+              contenteditable="true"
+              spellcheck="false"
+              role="textbox"
+              aria-label="Judul halaman Daily Tasks"
+            >Daily Tasks</h1>
+          </div>
+
+          <!-- Page Properties Block (2-column Notion properties) -->
+          <section class="page-properties" aria-label="Properti halaman">
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                <span>Tanggal</span>
+              </div>
+              <div class="prop-value">
+                <button type="button" id="prop-date-btn" class="prop-date-btn" data-popover="focus-date" title="Ubah tanggal fokus workspace">
+                  <time id="prop-date" class="mono" datetime=""></time>
+                </button>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="20" x2="18" y2="10"></line>
+                  <line x1="12" y1="20" x2="12" y2="4"></line>
+                  <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+                <span>Progres</span>
+              </div>
+              <div class="prop-value prop-progress-wrap">
+                <div class="progress-track prop-progress-track" role="progressbar" id="prop-progress-track" aria-label="Progres harian" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <div id="prop-progress-fill" class="progress-fill"></div>
+                </div>
+                <span id="prop-progress-label" class="prop-progress-text mono">0% (0/0)</span>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="17" x2="12" y2="22"></line>
+                  <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+                </svg>
+                <span>Prioritas</span>
+              </div>
+              <div class="prop-value">
+                <span id="prop-priority-quota" class="quota-pill mono">0/3</span>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span>Status Hari Ini</span>
+              </div>
+              <div class="prop-value">
+                <button type="button" id="day-status-btn" class="pill-trigger day-status-pill" data-popover="day-status">
+                  <span class="status-dot"></span>
+                  <span id="day-status-text">Fokus</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <hr class="notion-divider">
+
+          <!-- Blok Prioritas Hari Ini (Authentic Notion Callout: bg #252525, border 1px #2F2F2F, NO thick left blue bar) -->
+          <section class="callout-block" aria-labelledby="priority-heading">
+            <div class="callout-icon" aria-hidden="true">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="17" x2="12" y2="22"></line>
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+              </svg>
+            </div>
+            <div class="callout-body">
+              <div class="callout-header">
+                <h2 id="priority-heading" class="callout-title">Prioritas Hari Ini</h2>
+                <span id="callout-quota" class="quota-pill mono">0/3</span>
+              </div>
+
+              <ul id="priority-list" class="priority-list" aria-label="Daftar prioritas hari ini"></ul>
+
+              <div id="priority-add-slot" class="ghost-add-slot">
+                <button type="button" id="priority-ghost-btn" class="ghost-row-btn">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>Tambah prioritas</span>
+                </button>
+              </div>
+              <div id="priority-full-note" class="callout-full-note" hidden>
+                Kuota prioritas penuh (3/3). Lepas salah satu untuk menambah yang baru.
+              </div>
+            </div>
+          </section>
+
+          <!-- Database "Daftar Kegiatan" -->
+          <section class="database-section" aria-labelledby="database-heading">
+            <div class="database-title-row">
+              <h2 id="database-heading" class="database-title">Daftar Kegiatan</h2>
+            </div>
+
+            <!-- Database Toolbar -->
+            <div class="database-toolbar">
+              <div class="view-tabs" role="tablist" aria-label="Tampilan database">
+                <button type="button" class="view-tab is-active" role="tab" aria-selected="true" data-view="list">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                  </svg>
+                  <span>List</span>
+                </button>
+                <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="board">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="5" height="18" rx="1"></rect>
+                    <rect x="10" y="3" width="5" height="12" rx="1"></rect>
+                    <rect x="17" y="3" width="4" height="15" rx="1"></rect>
+                  </svg>
+                  <span>Board</span>
+                </button>
+                <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="calendar">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <span>Calendar</span>
+                </button>
+              </div>
+
+              <div class="toolbar-controls">
+                <button type="button" id="filter-category-btn" class="toolbar-ghost-btn" data-popover="filter-category">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                  </svg>
+                  <span id="filter-category-label">Filter</span>
+                </button>
+
+                <div class="inline-search-box">
+                  <svg class="icon inline-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input
+                    type="text"
+                    id="db-search-input"
+                    class="inline-search-input"
+                    placeholder="Cari..."
+                    aria-label="Cari kegiatan"
+                    autocomplete="off"
+                  >
+                  <button type="button" id="db-search-clear" class="inline-search-clear" title="Bersihkan pencarian" aria-label="Bersihkan pencarian" hidden>
+                    <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+
+                <button type="button" id="toolbar-new-btn" class="btn-notion-new">
+                  <span>New</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- View 1: List View -->
+            <div id="view-list" class="db-list-view">
+              <ul id="db-task-list" class="db-task-list" aria-label="Daftar kegiatan mode list"></ul>
+
+              <div id="list-empty-state" class="db-empty-state" hidden>
+                Tidak ada kegiatan yang cocok.
+              </div>
+
+              <div id="list-ghost-slot" class="ghost-add-slot ghost-add-slot--list">
+                <button type="button" id="list-ghost-btn" class="ghost-row-btn ghost-row-btn--list">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
+                  <span>New task</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- View 2: Board (Kanban) View -->
+            <div id="view-board" class="db-board-view" hidden>
+              <div class="kanban-column" data-status="todo">
+                <div class="kanban-col-header">
+                  <span class="status-pill status-pill--todo">
+                    <span class="status-dot"></span>
+                    <span>To Do</span>
+                  </span>
+                  <span id="board-count-todo" class="kanban-count mono">0</span>
+                </div>
+                <div id="board-col-todo" class="kanban-cards" data-status="todo"></div>
+                <div class="kanban-add-slot" data-status="todo">
+                  <button type="button" class="ghost-row-btn kanban-ghost-btn" data-add-status="todo">
+                    <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"></line>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>New</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="kanban-column" data-status="in-progress">
+                <div class="kanban-col-header">
+                  <span class="status-pill status-pill--in-progress">
+                    <span class="status-dot"></span>
+                    <span>In Progress</span>
+                  </span>
+                  <span id="board-count-in-progress" class="kanban-count mono">0</span>
+                </div>
+                <div id="board-col-in-progress" class="kanban-cards" data-status="in-progress"></div>
+                <div class="kanban-add-slot" data-status="in-progress">
+                  <button type="button" class="ghost-row-btn kanban-ghost-btn" data-add-status="in-progress">
+                    <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"></line>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>New</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="kanban-column" data-status="done">
+                <div class="kanban-col-header">
+                  <span class="status-pill status-pill--done">
+                    <span class="status-dot"></span>
+                    <span>Done</span>
+                  </span>
+                  <span id="board-count-done" class="kanban-count mono">0</span>
+                </div>
+                <div id="board-col-done" class="kanban-cards" data-status="done"></div>
+                <div class="kanban-add-slot" data-status="done">
+                  <button type="button" class="ghost-row-btn kanban-ghost-btn" data-add-status="done">
+                    <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"></line>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>New</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- View 3: Calendar View (Monthly Grid Sen-Min) -->
+            <div id="view-calendar" class="db-calendar-view" hidden>
+              <div class="cal-toolbar">
+                <h3 id="cal-month-label" class="cal-month-label">Desember 2026</h3>
+                <div class="cal-nav-group">
+                  <button type="button" id="cal-prev-btn" class="icon-btn" title="Bulan sebelumnya" aria-label="Bulan sebelumnya">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                  </button>
+                  <button type="button" id="cal-today-btn" class="cal-today-btn">Hari Ini</button>
+                  <button type="button" id="cal-next-btn" class="icon-btn" title="Bulan berikutnya" aria-label="Bulan berikutnya">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="cal-grid-wrap">
+                <div class="cal-weekdays" aria-hidden="true">
+                  <div class="cal-weekday">Sen</div>
+                  <div class="cal-weekday">Sel</div>
+                  <div class="cal-weekday">Rab</div>
+                  <div class="cal-weekday">Kam</div>
+                  <div class="cal-weekday">Jum</div>
+                  <div class="cal-weekday">Sab</div>
+                  <div class="cal-weekday">Min</div>
+                </div>
+                <div id="cal-grid" class="cal-grid" role="grid" aria-label="Kalender bulanan kegiatan"></div>
+              </div>
+            </div>
+          </section>
+
+          <hr class="notion-divider">
+
+          <!-- Embedded Catatan Kilat Section below database -->
+          <section class="inline-notes-section" aria-labelledby="inline-notes-heading">
+            <div class="inline-notes-header">
+              <div class="inline-notes-title-group">
+                <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <h2 id="inline-notes-heading" class="database-title">Catatan Kilat</h2>
+              </div>
+              <button type="button" id="open-full-notes-btn" class="toolbar-ghost-btn">
+                <span>Buka halaman penuh</span>
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="7" y1="17" x2="17" y2="7"></line>
+                  <polyline points="7 7 17 7 17 17"></polyline>
+                </svg>
+              </button>
+            </div>
+            <textarea
+              id="inline-notes-editor"
+              class="notion-doc-textarea notion-doc-textarea--compact"
+              placeholder="Tulis catatan singkat, ide, atau poin rapat hari ini..."
+              aria-label="Catatan kilat ringkas"
+              rows="5"
+            ></textarea>
+          </section>
+        </div>
+
+        <!-- =========================================
+             PAGE 2: CATATAN KILAT (FULL NOTION DOC)
+             ========================================= -->
+        <div id="page-notes" class="page-canvas" hidden>
+          <div class="page-header">
+            <div class="page-icon-wrap" aria-hidden="true">
+              <svg class="icon page-icon-svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+            </div>
+            <h1
+              id="page-title-notes"
+              class="page-title"
+              contenteditable="true"
+              spellcheck="false"
+              role="textbox"
+              aria-label="Judul halaman Catatan Kilat"
+            >Catatan Kilat</h1>
+          </div>
+
+          <section class="page-properties" aria-label="Properti catatan">
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span>Diperbarui</span>
+              </div>
+              <div class="prop-value">
+                <span id="notes-updated-at" class="mono">Baru saja</span>
+              </div>
+            </div>
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="9" x2="20" y2="9"></line>
+                  <line x1="4" y1="15" x2="20" y2="15"></line>
+                  <line x1="10" y1="3" x2="8" y2="21"></line>
+                  <line x1="16" y1="3" x2="14" y2="21"></line>
+                </svg>
+                <span>Jumlah Kata</span>
+              </div>
+              <div class="prop-value">
+                <span id="notes-word-count" class="mono">0 kata</span>
+              </div>
+            </div>
+          </section>
+
+          <hr class="notion-divider">
+
+          <textarea
+            id="full-notes-editor"
+            class="notion-doc-textarea notion-doc-textarea--full"
+            placeholder="Mulai menulis catatan, ringkasan kuliah, snippet, atau daftar ide..."
+            aria-label="Editor Catatan Kilat"
+            rows="16"
+          ></textarea>
+        </div>
+
+        <!-- =========================================
+             PAGE 3: ARSIP SELESAI
+             ========================================= -->
+        <div id="page-archive" class="page-canvas" hidden>
+          <div class="page-header">
+            <div class="page-icon-wrap" aria-hidden="true">
+              <svg class="icon page-icon-svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                <rect x="1" y="3" width="22" height="5"></rect>
+                <line x1="10" y1="12" x2="14" y2="12"></line>
+              </svg>
+            </div>
+            <h1 class="page-title page-title--static">Arsip Selesai</h1>
+          </div>
+
+          <div class="archive-toolbar">
+            <span id="archive-summary" class="archive-summary mono">0 tugas selesai</span>
+            <button type="button" id="clear-archive-btn" class="toolbar-ghost-btn" disabled>
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18"></path>
+                <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              </svg>
+              <span>Bersihkan Semua Selesai</span>
+            </button>
+          </div>
+
+          <ul id="archive-list" class="db-task-list" aria-label="Daftar tugas selesai"></ul>
+          <div id="archive-empty" class="db-empty-state" hidden>
+            Belum ada tugas yang selesai.
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Shared Floating Notion Popover (Category, Status, Filter, Cover, Day Status) -->
+  <div id="notion-popover" class="notion-popover" role="menu" hidden></div>
+
+  <!-- Quick Find / Command Palette (Ctrl + K) -->
+  <div id="cmd-overlay" class="cmd-overlay" hidden>
+    <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Quick Find dan Command Palette">
+      <div class="cmd-input-row">
+        <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="text"
+          id="cmd-input"
+          class="cmd-input"
+          placeholder="Cari tugas, pindah halaman, atau ketik tugas baru..."
+          autocomplete="off"
+        >
+        <kbd class="kbd-hint mono">Esc</kbd>
+      </div>
+      <div id="cmd-results" class="cmd-results" role="listbox"></div>
+      <div class="cmd-footer">
+        <span class="cmd-footer-hint"><kbd class="mono">↑↓</kbd> Navigasi</span>
+        <span class="cmd-footer-hint"><kbd class="mono">Enter</kbd> Pilih</span>
+        <span class="cmd-footer-hint"><kbd class="mono">Esc</kbd> Tutup</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
