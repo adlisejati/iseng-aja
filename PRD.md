@@ -11,7 +11,7 @@
 ## 2. Ruang Lingkup Fitur (In-Scope)
 
 ### A. Notion App Shell
-- **Sidebar Kiri (240px, collapsible):** Nama workspace, pemicu pencarian (`Ctrl+K`), navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`), dan ringkasan progres mini.
+- **Sidebar Kiri (240px, collapsible):** Blok profil di kiri atas (avatar mini `24px` dengan fallback inisial + nama pengguna, dapat diklik membuka halaman `Profil`), pemicu pencarian (`Ctrl+K`), navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`), item navigasi `Profil` di bagian bawah (di atas ringkasan progres), dan ringkasan progres mini.
 - **Topbar Sticky (44px):** Toggle sidebar, breadcrumb halaman aktif, indikator status simpan (`Menyimpan...` / `Tersimpan`), serta toggle tampilan (`Cover` dan `Full Width`).
 - **Page Header:** Cover banner gelap minimalis (3 preset non-neon), ikon halaman SVG, judul halaman *inline-editable*, dan blok **Page Properties** (Tanggal fokus yang dapat diklik lewat Custom Date Picker, Progres bar tipis + angka, Kuota Prioritas `x/3`, Status Hari Ini).
 
@@ -32,12 +32,20 @@
 - **Command Palette (`Ctrl+K`):** Modal pencarian cepat untuk mencari tugas, berpindah halaman/view (`List`, `Board`, `Calendar`), atau membuat tugas baru.
 - **Starter Data:** Pada kunjungan pertama (`localStorage` kosong), isi otomatis 3 tugas contoh lintas status (dengan contoh `dueDate`) dan 1 catatan ringkas agar workspace langsung tampak hidup.
 
+### E. Halaman Profil Pengguna & Backup Data (JSON)
+- **Navigasi Profil:** Blok kiri atas sidebar menampilkan avatar mini (`24px`, radius `6px`; fallback inisial nama) dan nama pengguna; klik membuka halaman `Profil`. Item `Profil` juga tersedia di bawah sidebar.
+- **Header Profil:** Avatar besar (`84px`) dengan overlay hover `Ganti Foto` (unggah gambar lokal) dan `Hapus Foto`. Nama dan bio singkat *inline-editable* tanpa border kasar.
+- **Pemrosesan Foto (Wajib):** Gambar lokal otomatis di-*center crop* persegi dan di-*resize* ke `256x256px` (JPEG quality `0.8`) lewat `<canvas>` sebelum disimpan sebagai DataURL di `localStorage`, agar ringan dan tidak memicu `QuotaExceededError`. Gagal simpan ditangani dengan toast error tanpa merusak data lama.
+- **Properti Profil (2 kolom khas Notion):** `Role/Status` (custom popover pill: `Fokus`, `Santai`, `Sibuk`, `Offline`), `Lokasi/Institusi` (opsional), dan Tautan Sosial (`GitHub`, `LinkedIn`, `Website`) yang dapat diedit dan dibuka di tab baru (`rel="noopener noreferrer"`). Validasi hanya mengizinkan protokol `https://` atau `http://`.
+- **Ringkasan Aktivitas (Read-only):** 3 blok stat datar (`#202020`, border `1px solid #2F2F2F`, `JetBrains Mono` tabular-nums): Total Tugas Selesai, Tugas Aktif, Rasio Selesai (%), ditambah breakdown jumlah tugas per kategori (`Kuliah`, `Coding`, `Harian`) berupa bar tipis minimalis.
+- **Pengaturan Data:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, tugas, catatan, preferensi). Tombol `Import Backup (.json)` memvalidasi struktur file sebelum menimpa data, dan hasilnya dikonfirmasi lewat toast tipis di kanan bawah (bukan `window.alert`).
+
 ---
 
 ## 3. Batasan Ketat / Di Luar Ruang Lingkup (Out-of-Scope)
 Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar aplikasi tetap fokus, ringan, dan tidak berantakan:
 
-1. **Tanpa Backend & Autentikasi:** Tidak ada server API, database eksternal, halaman login/register, sinkronisasi cloud, atau multi-user.
+1. **Tanpa Backend & Autentikasi:** Tidak ada server API, database eksternal, halaman login/register, sinkronisasi cloud, atau multi-user. Profil bersifat lokal sepenuhnya (bukan akun); foto tidak diunggah ke server mana pun dan backup dilakukan manual lewat file JSON.
 2. **Tanpa Framework & Bundler:** Dilarang menggunakan React, Vue, Tailwind CSS, Bootstrap, Vite, npm packages, atau library eksternal selain Google Fonts (`Inter` & `JetBrains Mono`).
 3. **Tanpa Full Notion Block Engine:** Dilarang membuat *rich-text WYSIWYG editor* kompleks, menu slash command (`/table`, `/embed`, `/code`), nested sub-pages tak terbatas, atau relasi antar database.
 4. **Tanpa Fitur Tambahan di Luar Permintaan:** Jangan menambahkan Pomodoro timer, chart/grafik analitik, sistem gamifikasi/XP, notifikasi browser, atau fitur ekspor PDF/CSV kecuali diminta secara eksplisit di iterasi berikutnya.
@@ -75,6 +83,14 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "tasks": [
       { "id": "string", "text": "string", "category": "Kuliah|Coding|Harian", "status": "todo|in-progress|done", "dueDate": "YYYY-MM-DD|null", "isPriority": false, "createdAt": 0 }
     ],
+    "profile": {
+      "name": "Pengguna",
+      "bio": "",
+      "avatar": "data:image/jpeg;base64,...|null",
+      "role": "Fokus|Santai|Sibuk|Offline",
+      "location": "",
+      "links": { "github": "", "linkedin": "", "website": "" }
+    },
     "notes": "string",
     "notesUpdatedAt": 0
   }

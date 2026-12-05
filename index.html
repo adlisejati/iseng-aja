@@ -18,10 +18,13 @@
     <!-- Left Sidebar (240px, collapsible) -->
     <aside id="sidebar" class="sidebar" aria-label="Navigasi Workspace">
       <div class="sidebar-top">
-        <div class="workspace-brand">
-          <span class="workspace-avatar" aria-hidden="true">D</span>
-          <span class="workspace-name">Daily Workspace</span>
-        </div>
+        <button type="button" class="workspace-brand" data-page="profile" title="Buka halaman Profil" aria-label="Buka halaman Profil">
+          <span class="avatar avatar--sm" aria-hidden="true">
+            <img id="sidebar-avatar-img" alt="" hidden>
+            <span id="sidebar-avatar-initial">P</span>
+          </span>
+          <span id="sidebar-user-name" class="workspace-name">Pengguna</span>
+        </button>
         <button type="button" id="sidebar-collapse-btn" class="icon-btn" title="Tutup sidebar" aria-label="Tutup sidebar">
           <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="11 17 6 12 11 7"></polyline>
@@ -78,6 +81,16 @@
           </li>
         </ul>
       </nav>
+
+      <div class="sidebar-section sidebar-section--bottom">
+        <button type="button" class="sidebar-item" data-page="profile">
+          <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span class="sidebar-item-label">Profil</span>
+        </button>
+      </div>
 
       <!-- Mini Progress Summary -->
       <div class="sidebar-footer">
@@ -593,9 +606,186 @@
             Belum ada tugas yang selesai.
           </div>
         </div>
+        <!-- =========================================
+             PAGE 4: PROFIL PENGGUNA & BACKUP DATA
+             ========================================= -->
+        <div id="page-profile" class="page-canvas" hidden>
+          <div class="profile-header">
+            <div id="profile-avatar-large" class="avatar avatar--lg">
+              <img id="profile-avatar-img" alt="Foto profil" hidden>
+              <span id="profile-avatar-initial" class="avatar-initial">P</span>
+              <div class="avatar-overlay">
+                <button type="button" id="avatar-change-btn" class="avatar-overlay-btn">Ganti Foto</button>
+                <button type="button" id="avatar-remove-btn" class="avatar-overlay-btn avatar-overlay-btn--danger" hidden>Hapus Foto</button>
+              </div>
+            </div>
+            <h1
+              id="profile-name"
+              class="page-title profile-name"
+              contenteditable="true"
+              spellcheck="false"
+              role="textbox"
+              aria-label="Nama pengguna"
+            >Pengguna</h1>
+            <p
+              id="profile-bio"
+              class="profile-bio"
+              contenteditable="true"
+              spellcheck="false"
+              role="textbox"
+              aria-label="Bio singkat"
+              data-placeholder="Tulis bio singkat..."
+            ></p>
+            <input type="file" id="avatar-file-input" accept="image/*" hidden>
+          </div>
+
+          <section id="profile-props" class="page-properties" aria-label="Properti profil">
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                  <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                </svg>
+                <span>Role / Status</span>
+              </div>
+              <div class="prop-value">
+                <button type="button" id="profile-role-btn" class="pill-trigger day-status-pill day-status-pill--fokus">
+                  <span class="status-dot"></span>
+                  <span id="profile-role-text">Fokus</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <span>Lokasi / Institusi</span>
+              </div>
+              <div class="prop-value">
+                <input type="text" id="profile-location" class="prop-input" data-profile-field="location" placeholder="Kosong" autocomplete="off" maxlength="60" aria-label="Lokasi atau institusi">
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
+                </svg>
+                <span>GitHub</span>
+              </div>
+              <div class="prop-value">
+                <input type="text" id="profile-github" class="prop-input mono" data-profile-link="github" placeholder="https://github.com/username" autocomplete="off" maxlength="200" aria-label="Tautan GitHub">
+                <a id="profile-github-open" class="prop-link-open" target="_blank" rel="noopener noreferrer" title="Buka GitHub di tab baru" aria-label="Buka GitHub di tab baru" hidden>
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
+                  <rect x="2" y="9" width="4" height="12"></rect>
+                  <circle cx="4" cy="4" r="2"></circle>
+                </svg>
+                <span>LinkedIn</span>
+              </div>
+              <div class="prop-value">
+                <input type="text" id="profile-linkedin" class="prop-input mono" data-profile-link="linkedin" placeholder="https://linkedin.com/in/username" autocomplete="off" maxlength="200" aria-label="Tautan LinkedIn">
+                <a id="profile-linkedin-open" class="prop-link-open" target="_blank" rel="noopener noreferrer" title="Buka LinkedIn di tab baru" aria-label="Buka LinkedIn di tab baru" hidden>
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            <div class="prop-row">
+              <div class="prop-label">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+                <span>Website</span>
+              </div>
+              <div class="prop-value">
+                <input type="text" id="profile-website" class="prop-input mono" data-profile-link="website" placeholder="https://example.com" autocomplete="off" maxlength="200" aria-label="Tautan Website">
+                <a id="profile-website-open" class="prop-link-open" target="_blank" rel="noopener noreferrer" title="Buka Website di tab baru" aria-label="Buka Website di tab baru" hidden>
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                  </svg>
+                </a>
+              </div>
+            </div>
+          </section>
+
+          <hr class="notion-divider">
+
+          <!-- Ringkasan Aktivitas (read-only) -->
+          <section class="profile-section" aria-labelledby="activity-heading">
+            <h2 id="activity-heading" class="database-title">Ringkasan Aktivitas</h2>
+            <div class="stat-grid">
+              <div class="stat-block">
+                <div class="stat-label">Tugas Selesai</div>
+                <div id="stat-done" class="stat-value mono">0</div>
+              </div>
+              <div class="stat-block">
+                <div class="stat-label">Tugas Aktif</div>
+                <div id="stat-active" class="stat-value mono">0</div>
+              </div>
+              <div class="stat-block">
+                <div class="stat-label">Rasio Selesai</div>
+                <div id="stat-ratio" class="stat-value mono">0%</div>
+              </div>
+            </div>
+            <div id="profile-cat-bars" class="cat-bars" aria-label="Jumlah tugas per kategori"></div>
+          </section>
+
+          <hr class="notion-divider">
+
+          <!-- Pengaturan Data -->
+          <section class="profile-section" aria-labelledby="data-heading">
+            <h2 id="data-heading" class="database-title">Pengaturan Data</h2>
+            <p class="data-hint">Backup mencakup profil, tugas, catatan, dan preferensi tampilan. Impor akan menimpa data saat ini.</p>
+            <div class="data-actions">
+              <button type="button" id="export-backup-btn" class="btn-outline">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span>Export Backup (.json)</span>
+              </button>
+              <button type="button" id="import-backup-btn" class="btn-outline">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                <span>Import Backup (.json)</span>
+              </button>
+              <input type="file" id="import-file-input" accept=".json,application/json" hidden>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
   <!-- Shared Floating Notion Popover (Category, Status, Filter, Cover, Day Status) -->
   <div id="notion-popover" class="notion-popover" role="menu" hidden></div>

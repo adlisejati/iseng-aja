@@ -19,6 +19,11 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Catatan Kilat & Arsip Selesai**
   - Halaman dokumen catatan bergaya Notion dengan *auto-resize*, penghitung kata, dan *auto-save* ke `localStorage`.
   - Halaman `Arsip Selesai` untuk meninjau, mengembalikan, atau membersihkan tugas yang sudah selesai.
+- **Profil Pengguna & Backup Data**
+  - Blok profil di sidebar (avatar mini + nama) dan halaman `Profil` dengan avatar besar, nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi, serta tautan GitHub, LinkedIn, dan Website (hanya `http://` / `https://`).
+  - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
+  - Ringkasan aktivitas (tugas selesai, aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
+  - `Export Backup (.json)` dan `Import Backup (.json)` dengan validasi struktur file dan notifikasi toast.
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas, berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat.
 
@@ -36,6 +41,10 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - `style.css` — Design system Notion Dark Mode berbasis CSS Custom Properties (`:root`).
 - `app.js` — Manajemen state, event delegation, drag-and-drop, custom popover, dan persistensi `localStorage`.
 - `PRD.md` — Dokumen spesifikasi produk dan batasan ruang lingkup.
+
+## Data & Privasi
+
+Seluruh data (profil, foto, tugas, catatan) hanya disimpan di `localStorage` browser Anda pada key `daily_workspace_notion_v2`. Tidak ada server maupun akun; gunakan fitur Export Backup di halaman `Profil` untuk memindahkan atau mengamankan data.
 
 ## Cara Menjalankan
 

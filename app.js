@@ -23,6 +23,77 @@
   ];
   const MONTHS_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const WEEKDAYS_SHORT_ID = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+  const PROFILE_ROLES = ['Fokus', 'Santai', 'Sibuk', 'Offline'];
+  const PROFILE_LINK_KEYS = ['github', 'linkedin', 'website'];
+  const AVATAR_SIZE = 256;
+  const AVATAR_QUALITY = 0.8;
+  const AVATAR_DATA_URL_PATTERN = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  const MAX_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024;
+  const MAX_AVATAR_STORED_CHARS = 300000;
+  const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
+  const MAX_BACKUP_TASKS = 5000;
+
+  // =========================================
+  // Profile Helpers (Validation & Normalization)
+  // =========================================
+  /**
+   * Returns the normalized href for http(s) URLs, '' for empty input, or null when invalid.
+   */
+  function sanitizeLinkURL(value) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return '';
+    if (trimmed.length > 200 || !/^https?:\/\//i.test(trimmed)) return null;
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+      if (!url.hostname) return null;
+      return url.href;
+    } catch {
+      return null;
+    }
+  }
+
+  function createDefaultProfile() {
+    return {
+      name: 'Pengguna',
+      bio: '',
+      avatar: null,
+      role: 'Fokus',
+      location: '',
+      links: { github: '', linkedin: '', website: '' },
+    };
+  }
+
+  function normalizeProfile(raw) {
+    const profile = createDefaultProfile();
+    if (!raw || typeof raw !== 'object') return profile;
+
+    if (typeof raw.name === 'string' && raw.name.trim()) {
+      profile.name = raw.name.replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+    if (typeof raw.bio === 'string') {
+      profile.bio = raw.bio.replace(/\s+/g, ' ').trim().slice(0, 160);
+    }
+    if (
+      typeof raw.avatar === 'string' &&
+      raw.avatar.length <= MAX_AVATAR_STORED_CHARS &&
+      AVATAR_DATA_URL_PATTERN.test(raw.avatar)
+    ) {
+      profile.avatar = raw.avatar;
+    }
+    if (PROFILE_ROLES.includes(raw.role)) {
+      profile.role = raw.role;
+    }
+    if (typeof raw.location === 'string') {
+      profile.location = raw.location.replace(/\s+/g, ' ').trim().slice(0, 60);
+    }
+    PROFILE_LINK_KEYS.forEach((key) => {
+      const safe = sanitizeLinkURL(raw.links && raw.links[key]);
+      profile.links[key] = safe || '';
+    });
+    return profile;
+  }
 
   // Runtime transient UI state
   let searchQuery = '';
@@ -123,6 +194,7 @@
       fullWidth: false,
       sidebarCollapsed: false,
       dayStatus: 'Fokus',
+      profile: createDefaultProfile(),
       tasks: [
         {
           id: 'starter-1',
@@ -245,6 +317,31 @@
 
     popover: document.getElementById('notion-popover'),
 
+    sidebar: document.getElementById('sidebar'),
+    sidebarAvatarImg: document.getElementById('sidebar-avatar-img'),
+    sidebarAvatarInitial: document.getElementById('sidebar-avatar-initial'),
+    sidebarUserName: document.getElementById('sidebar-user-name'),
+
+    pageProfile: document.getElementById('page-profile'),
+    profileAvatarImg: document.getElementById('profile-avatar-img'),
+    profileAvatarInitial: document.getElementById('profile-avatar-initial'),
+    avatarChangeBtn: document.getElementById('avatar-change-btn'),
+    avatarRemoveBtn: document.getElementById('avatar-remove-btn'),
+    avatarFileInput: document.getElementById('avatar-file-input'),
+    profileName: document.getElementById('profile-name'),
+    profileBio: document.getElementById('profile-bio'),
+    profileProps: document.getElementById('profile-props'),
+    profileRoleBtn: document.getElementById('profile-role-btn'),
+    profileRoleText: document.getElementById('profile-role-text'),
+    statDone: document.getElementById('stat-done'),
+    statActive: document.getElementById('stat-active'),
+    statRatio: document.getElementById('stat-ratio'),
+    catBars: document.getElementById('profile-cat-bars'),
+    exportBackupBtn: document.getElementById('export-backup-btn'),
+    importBackupBtn: document.getElementById('import-backup-btn'),
+    importFileInput: document.getElementById('import-file-input'),
+    toastRegion: document.getElementById('toast-region'),
+
     cmdOverlay: document.getElementById('cmd-overlay'),
     cmdInput: document.getElementById('cmd-input'),
     cmdResults: document.getElementById('cmd-results'),
@@ -296,7 +393,7 @@
         pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
         notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
         focusDate: isValidYMD(parsed.focusDate) ? parsed.focusDate : getTodayYMD(),
-        activePage: ['tasks', 'notes', 'archive'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
+        activePage: ['tasks', 'notes', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
         activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
         categoryFilter: parsed.categoryFilter === 'all' || CATEGORIES.includes(parsed.categoryFilter) ? parsed.categoryFilter : 'all',
         coverVisible: typeof parsed.coverVisible === 'boolean' ? parsed.coverVisible : true,
@@ -304,6 +401,7 @@
         fullWidth: Boolean(parsed.fullWidth),
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
         dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
+        profile: normalizeProfile(parsed.profile),
         tasks,
         notes: typeof parsed.notes === 'string' ? parsed.notes : '',
         notesUpdatedAt: typeof parsed.notesUpdatedAt === 'number' ? parsed.notesUpdatedAt : Date.now(),
@@ -316,8 +414,10 @@
   function saveStateSilent() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
     } catch {
-      // Ignore storage quota errors
+      // Storage may be full or unavailable
+      return false;
     }
   }
 
@@ -502,6 +602,27 @@
 
   function iconChevronRight(size = 14) {
     return createSvgIcon([{ tag: 'polyline', attrs: { points: '9 18 15 12 9 6' } }], size);
+  }
+
+  function iconCheckCircle(size = 14) {
+    return createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M22 11.08V12a10 10 0 1 1-5.93-9.14' } },
+        { tag: 'polyline', attrs: { points: '22 4 12 14.01 9 11.01' } },
+      ],
+      size
+    );
+  }
+
+  function iconAlertCircle(size = 14) {
+    return createSvgIcon(
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+        { tag: 'line', attrs: { x1: '12', y1: '8', x2: '12', y2: '12' } },
+        { tag: 'line', attrs: { x1: '12', y1: '16', x2: '12.01', y2: '16' } },
+      ],
+      size
+    );
   }
 
   // =========================================
@@ -760,9 +881,12 @@
     dom.pageTasks.hidden = state.activePage !== 'tasks';
     dom.pageNotes.hidden = state.activePage !== 'notes';
     dom.pageArchive.hidden = state.activePage !== 'archive';
+    dom.pageProfile.hidden = state.activePage !== 'profile';
 
-    dom.sidebarPages.querySelectorAll('.sidebar-item').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.page === state.activePage);
+    dom.sidebar.querySelectorAll('[data-page]').forEach((btn) => {
+      if (btn.classList.contains('sidebar-item')) {
+        btn.classList.toggle('is-active', btn.dataset.page === state.activePage);
+      }
     });
 
     if (document.activeElement !== dom.pageTitleTasks) {
@@ -776,6 +900,7 @@
     let currentTitle = state.pageTitle;
     if (state.activePage === 'notes') currentTitle = state.notesTitle;
     else if (state.activePage === 'archive') currentTitle = 'Arsip Selesai';
+    else if (state.activePage === 'profile') currentTitle = 'Profil';
 
     dom.breadcrumbCurrent.textContent = currentTitle;
     document.title = `${currentTitle} — Daily Workspace`;
@@ -1050,6 +1175,123 @@
     renderDatabase();
     renderNotes();
     renderArchive();
+    renderProfile();
+  }
+
+  // =========================================
+  // Profile Rendering
+  // =========================================
+  function applyAvatarTo(imgEl, initialEl, profile) {
+    const initial = (Array.from(profile.name.trim())[0] || 'P').toUpperCase();
+    initialEl.textContent = initial;
+
+    if (profile.avatar) {
+      if (imgEl.getAttribute('src') !== profile.avatar) {
+        imgEl.src = profile.avatar;
+      }
+      imgEl.hidden = false;
+      initialEl.hidden = true;
+    } else {
+      imgEl.removeAttribute('src');
+      imgEl.hidden = true;
+      initialEl.hidden = false;
+    }
+  }
+
+  function renderProfile() {
+    const p = state.profile;
+
+    dom.sidebarUserName.textContent = p.name;
+    applyAvatarTo(dom.sidebarAvatarImg, dom.sidebarAvatarInitial, p);
+    applyAvatarTo(dom.profileAvatarImg, dom.profileAvatarInitial, p);
+    dom.avatarRemoveBtn.hidden = !p.avatar;
+
+    if (document.activeElement !== dom.profileName) dom.profileName.textContent = p.name;
+    if (document.activeElement !== dom.profileBio) dom.profileBio.textContent = p.bio;
+
+    dom.profileRoleText.textContent = p.role;
+    dom.profileRoleBtn.className = `pill-trigger day-status-pill day-status-pill--${p.role.toLowerCase()}`;
+
+    dom.profileProps.querySelectorAll('input[data-profile-field], input[data-profile-link]').forEach((input) => {
+      if (document.activeElement === input) return;
+      input.value = input.dataset.profileLink ? p.links[input.dataset.profileLink] : p[input.dataset.profileField];
+    });
+
+    PROFILE_LINK_KEYS.forEach((key) => {
+      const anchor = document.getElementById(`profile-${key}-open`);
+      if (!anchor) return;
+      const href = p.links[key];
+      if (href) {
+        anchor.href = href;
+        anchor.hidden = false;
+      } else {
+        anchor.removeAttribute('href');
+        anchor.hidden = true;
+      }
+    });
+
+    // Read-only activity summary
+    const total = state.tasks.length;
+    const done = state.tasks.filter((t) => t.status === 'done').length;
+    dom.statDone.textContent = String(done);
+    dom.statActive.textContent = String(total - done);
+    dom.statRatio.textContent = `${total === 0 ? 0 : Math.round((done / total) * 100)}%`;
+
+    dom.catBars.replaceChildren();
+    CATEGORIES.forEach((cat) => {
+      const catTasks = state.tasks.filter((t) => t.category === cat);
+      const catDone = catTasks.filter((t) => t.status === 'done').length;
+      const key = cat.toLowerCase();
+
+      const row = document.createElement('div');
+      row.className = 'cat-bar-row';
+
+      const pill = document.createElement('span');
+      pill.className = `category-pill category-pill--${key}`;
+      pill.textContent = cat;
+
+      const track = document.createElement('div');
+      track.className = 'cat-bar-track';
+      const fill = document.createElement('div');
+      fill.className = `cat-bar-fill cat-bar-fill--${key}`;
+      fill.style.width = `${total === 0 ? 0 : Math.round((catTasks.length / total) * 100)}%`;
+      track.appendChild(fill);
+
+      const count = document.createElement('span');
+      count.className = 'cat-bar-count mono';
+      count.textContent = `${catDone}/${catTasks.length}`;
+      count.title = `${catDone} selesai dari ${catTasks.length} tugas`;
+
+      row.appendChild(pill);
+      row.appendChild(track);
+      row.appendChild(count);
+      dom.catBars.appendChild(row);
+    });
+  }
+
+  // =========================================
+  // Toast Notifications
+  // =========================================
+  function showToast(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = `toast toast--${type}`;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.appendChild(type === 'error' ? iconAlertCircle(14) : iconCheckCircle(14));
+
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.appendChild(text);
+
+    dom.toastRegion.appendChild(toast);
+    while (dom.toastRegion.children.length > 3) {
+      dom.toastRegion.firstElementChild.remove();
+    }
+
+    window.requestAnimationFrame(() => toast.classList.add('is-visible'));
+    window.setTimeout(() => {
+      toast.classList.remove('is-visible');
+      window.setTimeout(() => toast.remove(), 200);
+    }, 3200);
   }
 
   // =========================================
@@ -1319,7 +1561,7 @@
   }
 
   function setPage(page) {
-    if (!['tasks', 'notes', 'archive'].includes(page)) return;
+    if (!['tasks', 'notes', 'archive', 'profile'].includes(page)) return;
     state.activePage = page;
     closeMobileSidebar();
     saveStateSilent();
@@ -1513,6 +1755,41 @@
           state.dayStatus = ds;
           saveState();
           renderStatsAndProperties();
+          closePopover();
+        });
+        dom.popover.appendChild(item);
+      });
+    } else if (type === 'profile-role') {
+      heading.textContent = 'Role / Status';
+      dom.popover.appendChild(heading);
+
+      PROFILE_ROLES.forEach((role) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'popover-item';
+        item.setAttribute('role', 'menuitem');
+
+        const pill = document.createElement('span');
+        pill.className = `pill-trigger day-status-pill--${role.toLowerCase()}`;
+        const dot = document.createElement('span');
+        dot.className = 'status-dot';
+        const txt = document.createElement('span');
+        txt.textContent = role;
+        pill.appendChild(dot);
+        pill.appendChild(txt);
+        item.appendChild(pill);
+
+        if (state.profile.role === role) {
+          const checkWrap = document.createElement('span');
+          checkWrap.className = 'popover-check';
+          checkWrap.appendChild(iconCheck(14));
+          item.appendChild(checkWrap);
+        }
+
+        item.addEventListener('click', () => {
+          state.profile.role = role;
+          saveState();
+          renderProfile();
           closePopover();
         });
         dom.popover.appendChild(item);
@@ -1802,6 +2079,14 @@
         meta: 'Halaman',
         icon: 'file',
         run: () => setPage('archive'),
+      },
+      {
+        group: 'Navigasi & Tampilan',
+        title: 'Buka halaman Profil',
+        keywords: 'profil profile pengguna backup export import',
+        meta: 'Halaman',
+        icon: 'file',
+        run: () => setPage('profile'),
       },
       {
         group: 'Navigasi & Tampilan',
@@ -2219,6 +2504,289 @@
     });
   }
 
+  // =========================================
+  // Avatar Processing (center crop + resize to 256x256 JPEG)
+  // =========================================
+  function processAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) {
+        reject(new Error('File harus berupa gambar.'));
+        return;
+      }
+      if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+        reject(new Error('Ukuran gambar maksimal 10 MB.'));
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        try {
+          const side = Math.min(img.naturalWidth, img.naturalHeight);
+          if (!side) throw new Error('Gambar tidak valid.');
+
+          const sx = (img.naturalWidth - side) / 2;
+          const sy = (img.naturalHeight - side) / 2;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = AVATAR_SIZE;
+          canvas.height = AVATAR_SIZE;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#202020';
+          ctx.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+
+          resolve(canvas.toDataURL('image/jpeg', AVATAR_QUALITY));
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Gagal membaca gambar.'));
+      };
+
+      img.src = objectUrl;
+    });
+  }
+
+  function handleAvatarSelected(file) {
+    processAvatarFile(file)
+      .then((dataUrl) => {
+        const previous = state.profile.avatar;
+        state.profile.avatar = dataUrl;
+        if (!saveStateSilent()) {
+          state.profile.avatar = previous;
+          showToast('Penyimpanan browser penuh. Foto tidak disimpan.', 'error');
+          return;
+        }
+        flashSaveIndicator();
+        renderProfile();
+        showToast('Foto profil diperbarui.');
+      })
+      .catch((err) => {
+        showToast(err && err.message ? err.message : 'Gagal memproses gambar.', 'error');
+      });
+  }
+
+  // =========================================
+  // Backup: Export & Import (JSON)
+  // =========================================
+  function exportBackup() {
+    const payload = {
+      format: 'daily-workspace-backup',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: state,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `daily-workspace-backup-${getTodayYMD()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Backup berhasil diekspor.');
+  }
+
+  /**
+   * Returns { payload } for a structurally valid backup, or { error } with a user-facing reason.
+   */
+  function extractBackupPayload(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { error: 'Format file tidak dikenali.' };
+    }
+    const payload =
+      parsed.format === 'daily-workspace-backup' && parsed.data && typeof parsed.data === 'object'
+        ? parsed.data
+        : parsed;
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { error: 'Struktur backup tidak valid.' };
+    }
+    if (!Array.isArray(payload.tasks)) {
+      return { error: 'Backup tidak memiliki daftar tugas.' };
+    }
+    if (payload.tasks.length > MAX_BACKUP_TASKS) {
+      return { error: 'Jumlah tugas pada backup terlalu besar.' };
+    }
+    const badTask = payload.tasks.some(
+      (t) => !t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.text !== 'string'
+    );
+    if (badTask) {
+      return { error: 'Ada tugas dengan struktur tidak valid.' };
+    }
+    if (payload.notes !== undefined && typeof payload.notes !== 'string') {
+      return { error: 'Catatan pada backup tidak valid.' };
+    }
+    if (payload.profile !== undefined && (payload.profile === null || typeof payload.profile !== 'object')) {
+      return { error: 'Profil pada backup tidak valid.' };
+    }
+    return { payload };
+  }
+
+  function importBackupFile(file) {
+    if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      showToast('File backup terlalu besar (maksimal 8 MB).', 'error');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => showToast('Gagal membaca file backup.', 'error');
+    reader.onload = () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(String(reader.result));
+      } catch {
+        showToast('File bukan JSON yang valid.', 'error');
+        return;
+      }
+
+      const result = extractBackupPayload(parsed);
+      if (result.error) {
+        showToast(`Import dibatalkan. ${result.error}`, 'error');
+        return;
+      }
+
+      const previousRaw = localStorage.getItem(STORAGE_KEY);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(result.payload));
+      } catch {
+        showToast('Penyimpanan browser penuh. Import dibatalkan.', 'error');
+        return;
+      }
+
+      loadState();
+      state.activePage = 'profile';
+      if (!saveStateSilent() && previousRaw !== null) {
+        localStorage.setItem(STORAGE_KEY, previousRaw);
+      }
+
+      searchQuery = '';
+      dom.dbSearchInput.value = '';
+      const focus = parseYMD(state.focusDate);
+      calendarViewYear = focus.getFullYear();
+      calendarViewMonth = focus.getMonth();
+      closePopover();
+      renderAll();
+      flashSaveIndicator();
+      showToast(`Backup diimpor: ${state.tasks.length} tugas dipulihkan.`);
+    };
+    reader.readAsText(file);
+  }
+
+  // =========================================
+  // Profile Event Bindings
+  // =========================================
+  function bindProfileEditable(el, key, fallback, maxLen) {
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        el.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        el.textContent = state.profile[key];
+        el.blur();
+      }
+    });
+
+    el.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const plain = (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\r?\n/g, ' ');
+      document.execCommand('insertText', false, plain);
+    });
+
+    el.addEventListener('blur', () => {
+      const cleaned = el.textContent.replace(/\s+/g, ' ').trim().slice(0, maxLen) || fallback;
+      el.textContent = cleaned;
+      if (state.profile[key] !== cleaned) {
+        state.profile[key] = cleaned;
+        saveState();
+      }
+      renderProfile();
+    });
+  }
+
+  function bindProfileEvents() {
+    bindProfileEditable(dom.profileName, 'name', 'Pengguna', 40);
+    bindProfileEditable(dom.profileBio, 'bio', '', 160);
+
+    dom.profileRoleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPopover({ type: 'profile-role', triggerEl: dom.profileRoleBtn });
+    });
+
+    dom.avatarChangeBtn.addEventListener('click', () => dom.avatarFileInput.click());
+    dom.avatarFileInput.addEventListener('change', () => {
+      const file = dom.avatarFileInput.files && dom.avatarFileInput.files[0];
+      dom.avatarFileInput.value = '';
+      if (file) handleAvatarSelected(file);
+    });
+
+    dom.avatarRemoveBtn.addEventListener('click', () => {
+      if (!state.profile.avatar) return;
+      state.profile.avatar = null;
+      saveState();
+      renderProfile();
+      showToast('Foto profil dihapus.');
+    });
+
+    // Inline-editable location & social links
+    dom.profileProps.addEventListener('change', (e) => {
+      const input = e.target.closest('input');
+      if (!input) return;
+
+      if (input.dataset.profileField === 'location') {
+        const value = input.value.replace(/\s+/g, ' ').trim().slice(0, 60);
+        input.value = value;
+        state.profile.location = value;
+        saveState();
+      } else if (input.dataset.profileLink) {
+        const key = input.dataset.profileLink;
+        const safe = sanitizeLinkURL(input.value);
+        if (safe === null) {
+          input.value = state.profile.links[key];
+          showToast('Tautan harus diawali https:// atau http:// dan berformat valid.', 'error');
+          return;
+        }
+        input.value = safe;
+        state.profile.links[key] = safe;
+        saveState();
+        renderProfile();
+      }
+    });
+
+    dom.profileProps.addEventListener('keydown', (e) => {
+      const input = e.target.closest('input');
+      if (!input) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        input.blur();
+      } else if (e.key === 'Escape') {
+        input.value = input.dataset.profileLink
+          ? state.profile.links[input.dataset.profileLink]
+          : state.profile[input.dataset.profileField];
+        input.blur();
+      }
+    });
+
+    dom.exportBackupBtn.addEventListener('click', exportBackup);
+    dom.importBackupBtn.addEventListener('click', () => dom.importFileInput.click());
+    dom.importFileInput.addEventListener('change', () => {
+      const file = dom.importFileInput.files && dom.importFileInput.files[0];
+      dom.importFileInput.value = '';
+      if (file) importBackupFile(file);
+    });
+  }
+
   function bindEvents() {
     // Sidebar collapse/expand (desktop & mobile)
     function toggleSidebar() {
@@ -2237,9 +2805,9 @@
     dom.sidebarCollapseBtn.addEventListener('click', toggleSidebar);
     dom.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-    // Sidebar page navigation
-    dom.sidebarPages.addEventListener('click', (e) => {
-      const btn = e.target.closest('.sidebar-item[data-page]');
+    // Sidebar page navigation (workspace nav, profile brand block, bottom Profil item)
+    dom.sidebar.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-page]');
       if (!btn) return;
       setPage(btn.dataset.page);
     });
@@ -2284,6 +2852,7 @@
     // Editable page titles
     bindEditablePageTitle(dom.pageTitleTasks, 'pageTitle', 'Daily Tasks');
     bindEditablePageTitle(dom.pageTitleNotes, 'notesTitle', 'Catatan Kilat');
+    bindProfileEvents();
 
     // Priority ghost add
     dom.priorityAddSlot.addEventListener('click', (e) => {
