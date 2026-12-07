@@ -16,6 +16,17 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Prioritas Hari Ini (Callout Block)**
   - Maksimal `3/3` prioritas utama dengan baris ghost `+ Tambah prioritas` atau sematkan (*pin*) langsung dari daftar kegiatan.
   - Status `isPriority` otomatis dilepas saat tugas dicentang selesai atau diubah ke `Done`, disertai toast peringatan jika mencoba menyematkan melebihi kuota `3/3` dari Side Peek Drawer.
+- **Ringkasan Statistik Dashboard**
+  - Panel bergaya Notion Callout/Grid yang dapat dilipat/buka di atas `Daftar Kegiatan` (state lipatnya tersimpan di `localStorage`).
+  - 4 kartu metrik (`JetBrains Mono`): `Selesai` (jumlah & persentase), `Belum Selesai` (rincian `To Do` + `In Progress`), `Terlambat` (berwarna merah redup dan dapat diklik untuk langsung memfilter tugas terlambat), serta `Waktu Fokus Hari Ini` (menit & sesi).
+  - Visualisasi murni CSS berupa bar progres tersegmentasi (*stacked bar*) proporsi status dan ringkasan selesai vs belum selesai per kategori.
+- **Mode Fokus & Pomodoro**
+  - Tombol `Fokus` di Topbar dan aksi cepat `Mulai Fokus` pada baris List, kartu Board, serta Side Peek Drawer.
+  - Tampilan fullscreen bebas distraksi yang mengikuti tema aktif, menampilkan tugas aktif lengkap dengan checklist sub-tasks dan tombol `Tandai Tugas Selesai`, atau pilihan cepat tugas lewat custom popover (`Mode Fokus Bebas` / tugas belum selesai).
+  - Timer `JetBrains Mono` dengan preset `Fokus 25m`, `Deep Work 50m`, `Istirahat 5m`, serta input durasi custom (`1–120` menit), kontrol `Mulai`/`Jeda`/`Reset`, suara chime lembut murni Web Audio API (toggle aktif/mati), live `document.title`, mini-pill di Topbar saat diminimalkan, dan pencatatan waktu fokus harian ke `localStorage` & JSON backup.
+- **Quick-Add Bar Pintar & Aksi Cepat**
+  - Input tambah tugas cepat di atas database yang saat difokuskan memunculkan chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, dan pilihan kategori).
+  - Tombol `Arsipkan Semua Selesai` pada toolbar List/Board saat ada tugas selesai yang belum diarsipkan (dilengkapi Undo Toast 5 detik), serta tombol `Duplikat` di dalam Side Peek Drawer.
 - **Database Daftar Kegiatan (3 Tampilan)**
   - **List View:** Baris rapat dengan drag handle 6 titik untuk mengubah urutan, checkbox, edit teks inline, due date, badge status & kategori berbasis custom popover menu, serta aksi saat hover.
   - **Board View (Kanban):** 3 kolom status (`To Do`, `In Progress`, `Done`) dengan drag-and-drop antar kolom yang otomatis memperbarui status dan progres. Di layar mobile (`<= 768px`), kolom mendukung *horizontal swipe* (`scroll-snap-type: x mandatory`, lebar `82vw`).
@@ -41,16 +52,19 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
 - **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
-  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` berstrategi **Network-First dengan fallback cache** agar dapat di-install ke Home Screen Android maupun Desktop dan tetap berjalan saat offline.
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v2`, strategi **Network-First dengan fallback cache**) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
   - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
 
 | Shortcut | Fungsi |
 | --- | --- |
-| `N` | Membuka input inline untuk menambah tugas baru (otomatis diabaikan saat mengetik di input, textarea, atau teks yang sedang diedit) |
+| `N` | Fokus ke Quick-Add Bar untuk menambah tugas baru (otomatis diabaikan saat mengetik di input, textarea, atau teks yang sedang diedit) |
+| `F` | Membuka atau meminimalkan Mode Fokus & Pomodoro |
+| `1` / `2` / `3` | Berpindah cepat ke tampilan `List` / `Board` / `Calendar` |
+| `?` | Membuka atau menutup modal daftar pintasan keyboard (juga tersedia di footer sidebar) |
 | `Ctrl + K` / `Cmd + K` | Membuka atau menutup Quick Find / Command Palette |
-| `Esc` | Menutup layer paling atas secara berurutan (Command Palette -> Popover / Date Picker -> Side Peek Drawer -> Sidebar mobile -> Konfirmasi Import -> blur input aktif) |
+| `Esc` | Menutup layer paling atas secara berurutan (Modal Pintasan / Command Palette -> Popover / Date Picker -> Mode Fokus / Side Peek Drawer -> Sidebar mobile -> Konfirmasi Import -> blur input aktif) |
 
 ## Struktur File
 

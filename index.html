@@ -114,6 +114,17 @@
             <span id="sidebar-priority-text" class="mono">0/3</span>
           </div>
         </div>
+        <div class="sidebar-footer-actions">
+          <button type="button" id="open-shortcuts-btn" class="sidebar-item sidebar-shortcuts-btn" title="Pintasan Keyboard (?)">
+            <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <span class="sidebar-item-label">Pintasan Keyboard</span>
+            <kbd class="kbd-hint mono">?</kbd>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -138,6 +149,21 @@
 
         <div class="topbar-right">
           <span id="save-status" class="save-status mono" aria-live="polite">Tersimpan</span>
+
+          <button type="button" id="focus-open-btn" class="topbar-btn" title="Buka Mode Fokus (F)" aria-label="Buka Mode Fokus">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <circle cx="12" cy="12" r="6"></circle>
+              <circle cx="12" cy="12" r="2"></circle>
+            </svg>
+            <span>Fokus</span>
+          </button>
+
+          <button type="button" id="focus-mini-pill" class="focus-mini-pill" hidden title="Kembali ke Mode Fokus (F)" aria-label="Kembali ke Mode Fokus">
+            <span class="focus-mini-dot" aria-hidden="true"></span>
+            <span id="focus-mini-time" class="focus-mini-time mono">25:00</span>
+            <span id="focus-mini-label" class="focus-mini-label">Fokus</span>
+          </button>
 
           <button type="button" id="theme-switcher-btn" class="topbar-btn" data-popover="theme" aria-label="Ubah tema dan aksen warna" title="Tema & Aksen">
             <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -307,6 +333,91 @@
             </div>
           </section>
 
+          <!-- Panel Ringkasan Statistik (Collapsible) -->
+          <section id="stats-panel" class="stats-panel" aria-labelledby="stats-panel-heading">
+            <button type="button" id="stats-panel-toggle" class="stats-panel-header" aria-expanded="true" aria-controls="stats-panel-body">
+              <span class="stats-panel-title-wrap">
+                <svg class="icon icon-muted stats-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+                <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="20" x2="18" y2="10"></line>
+                  <line x1="12" y1="20" x2="12" y2="4"></line>
+                  <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+                <h2 id="stats-panel-heading" class="stats-panel-title">Ringkasan Statistik</h2>
+              </span>
+              <span id="stats-collapsed-summary" class="stats-collapsed-summary mono">0% selesai · 0 mnt fokus</span>
+            </button>
+
+            <div id="stats-panel-body" class="stats-panel-body">
+              <div class="dash-stat-grid">
+                <div class="dash-stat-card">
+                  <div class="dash-stat-label">Selesai</div>
+                  <div class="dash-stat-value-row">
+                    <span id="dash-stat-done" class="dash-stat-value mono">0</span>
+                    <span id="dash-stat-done-pct" class="dash-stat-pct mono">0%</span>
+                  </div>
+                  <div id="dash-stat-done-sub" class="dash-stat-sub">dari 0 total tugas</div>
+                </div>
+
+                <div class="dash-stat-card">
+                  <div class="dash-stat-label">Belum Selesai</div>
+                  <div class="dash-stat-value-row">
+                    <span id="dash-stat-incomplete" class="dash-stat-value mono">0</span>
+                  </div>
+                  <div id="dash-stat-incomplete-sub" class="dash-stat-sub">0 To Do · 0 In Progress</div>
+                </div>
+
+                <button type="button" id="dash-stat-overdue-card" class="dash-stat-card dash-stat-card--interactive" title="Klik untuk memfilter tugas terlambat">
+                  <div class="dash-stat-label">Terlambat</div>
+                  <div class="dash-stat-value-row">
+                    <span id="dash-stat-overdue" class="dash-stat-value mono">0</span>
+                  </div>
+                  <div id="dash-stat-overdue-sub" class="dash-stat-sub">Semua tepat waktu</div>
+                </button>
+
+                <div class="dash-stat-card">
+                  <div class="dash-stat-label">Waktu Fokus Hari Ini</div>
+                  <div class="dash-stat-value-row">
+                    <span id="dash-stat-focus-mins" class="dash-stat-value mono">0 mnt</span>
+                  </div>
+                  <div id="dash-stat-focus-sessions" class="dash-stat-sub mono">0 sesi hari ini</div>
+                </div>
+              </div>
+
+              <div class="dash-stacked-section">
+                <div class="dash-stacked-header">
+                  <span class="dash-stacked-title">Proporsi Status</span>
+                  <div class="dash-stacked-legend">
+                    <span class="dash-legend-item">
+                      <span class="status-dot dash-dot--done" aria-hidden="true"></span>
+                      <span>Selesai</span>
+                      <span id="dash-seg-done-count" class="mono">0</span>
+                    </span>
+                    <span class="dash-legend-item">
+                      <span class="status-dot dash-dot--progress" aria-hidden="true"></span>
+                      <span>Sedang Dikerjakan</span>
+                      <span id="dash-seg-progress-count" class="mono">0</span>
+                    </span>
+                    <span class="dash-legend-item">
+                      <span class="status-dot dash-dot--todo" aria-hidden="true"></span>
+                      <span>Belum Mulai</span>
+                      <span id="dash-seg-todo-count" class="mono">0</span>
+                    </span>
+                  </div>
+                </div>
+                <div id="dash-stacked-bar" class="stacked-bar" role="img" aria-label="Proporsi status tugas">
+                  <div id="dash-seg-done" class="stacked-seg stacked-seg--done"></div>
+                  <div id="dash-seg-progress" class="stacked-seg stacked-seg--in-progress"></div>
+                  <div id="dash-seg-todo" class="stacked-seg stacked-seg--todo"></div>
+                </div>
+              </div>
+
+              <div id="dash-cat-summary" class="dash-cat-grid" aria-label="Ringkasan selesai dan belum selesai per kategori"></div>
+            </div>
+          </section>
+
           <!-- Database "Daftar Kegiatan" -->
           <section class="database-section" aria-labelledby="database-heading">
             <div class="database-title-row">
@@ -364,6 +475,15 @@
                   <span id="sort-tasks-label">Urutkan</span>
                 </button>
 
+                <button type="button" id="archive-done-btn" class="toolbar-ghost-btn" hidden title="Arsipkan semua tugas selesai">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="21 8 21 21 3 21 3 8"></polyline>
+                    <rect x="1" y="3" width="22" height="5"></rect>
+                    <line x1="10" y1="12" x2="14" y2="12"></line>
+                  </svg>
+                  <span>Arsipkan Semua Selesai</span>
+                </button>
+
                 <div class="inline-search-box">
                   <svg class="icon inline-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"></circle>
@@ -415,6 +535,84 @@
                 </svg>
                 <span id="overdue-indicator-text" class="mono">0 tugas terlambat</span>
               </button>
+            </div>
+
+            <!-- Quick-Add Bar Pintar -->
+            <div id="quick-add-bar" class="quick-add-bar">
+              <div class="quick-add-main">
+                <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <input
+                  type="text"
+                  id="quick-add-input"
+                  class="quick-add-input"
+                  placeholder="Tambah tugas cepat... (tekan N)"
+                  maxlength="180"
+                  autocomplete="off"
+                  aria-label="Tambah tugas cepat"
+                >
+                <button type="button" id="quick-add-submit-btn" class="btn-notion-new quick-add-submit" hidden>Tambah</button>
+              </div>
+              <div id="quick-add-chips" class="quick-add-chips" hidden role="toolbar" aria-label="Opsi cepat tugas baru">
+                <div class="quick-chip-group" role="group" aria-label="Tenggat cepat">
+                  <button type="button" class="quick-chip" data-quick-due="today" aria-pressed="false">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <span>Hari Ini</span>
+                  </button>
+                  <button type="button" class="quick-chip" data-quick-due="tomorrow" aria-pressed="false">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <span>Besok</span>
+                  </button>
+                  <button type="button" class="quick-chip" data-quick-due="week" aria-pressed="false">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <span>Minggu Ini</span>
+                  </button>
+                </div>
+
+                <span class="quick-chip-sep" aria-hidden="true"></span>
+
+                <button type="button" id="quick-priority-chip" class="quick-chip" data-quick-priority="true" aria-pressed="false">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="17" x2="12" y2="22"></line>
+                    <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+                  </svg>
+                  <span>Prioritas</span>
+                </button>
+
+                <span class="quick-chip-sep" aria-hidden="true"></span>
+
+                <div class="quick-chip-group" role="group" aria-label="Kategori cepat">
+                  <button type="button" class="quick-chip quick-chip--cat-kuliah" data-quick-category="Kuliah" aria-pressed="false">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>Kuliah</span>
+                  </button>
+                  <button type="button" class="quick-chip quick-chip--cat-coding" data-quick-category="Coding" aria-pressed="false">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>Coding</span>
+                  </button>
+                  <button type="button" class="quick-chip quick-chip--cat-harian" data-quick-category="Harian" aria-pressed="false">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>Harian</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- View 1: List View -->
@@ -955,6 +1153,19 @@
         <span>Detail Tugas</span>
       </div>
       <div class="peek-topbar-actions">
+        <button type="button" id="peek-focus-btn" class="topbar-btn" title="Mulai Fokus untuk tugas ini" aria-label="Mulai Fokus untuk tugas ini">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <span>Fokus</span>
+        </button>
+        <button type="button" id="peek-duplicate-btn" class="topbar-btn" title="Duplikat Tugas" aria-label="Duplikat Tugas">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Duplikat</span>
+        </button>
         <button type="button" id="peek-delete-btn" class="icon-btn is-danger" title="Hapus tugas" aria-label="Hapus tugas">
           <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 6h18"></path>
@@ -1089,6 +1300,94 @@
     </div>
   </aside>
 
+  <!-- Fullscreen Focus Mode & Pomodoro -->
+  <section id="focus-overlay" class="focus-overlay" role="dialog" aria-modal="true" aria-labelledby="focus-heading" hidden>
+    <header class="focus-topbar">
+      <div class="focus-topbar-left">
+        <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <circle cx="12" cy="12" r="6"></circle>
+          <circle cx="12" cy="12" r="2"></circle>
+        </svg>
+        <h2 id="focus-heading" class="focus-heading">Mode Fokus</h2>
+        <span id="focus-today-badge" class="focus-today-badge mono">0 mnt · 0 sesi</span>
+      </div>
+      <div class="focus-topbar-right">
+        <button type="button" id="focus-sound-btn" class="topbar-btn" aria-pressed="true" title="Toggle bunyi notifikasi">
+          <span id="focus-sound-icon" class="focus-sound-icon" aria-hidden="true"></span>
+          <span id="focus-sound-label">Suara Aktif</span>
+        </button>
+        <button type="button" id="focus-minimize-btn" class="topbar-btn" title="Tutup / Minimalkan Mode Fokus (Esc atau F)">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <span id="focus-minimize-label">Tutup</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="focus-body">
+      <div class="focus-container">
+        <div class="focus-task-card">
+          <div class="focus-task-header">
+            <span class="focus-section-label">Tugas Aktif</span>
+            <button type="button" id="focus-task-picker-btn" class="btn-outline focus-picker-btn" aria-haspopup="menu">
+              <span id="focus-task-picker-label">Pilih Tugas</span>
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+          <div id="focus-task-content" class="focus-task-content"></div>
+        </div>
+
+        <div class="focus-timer-section">
+          <div class="focus-presets" role="group" aria-label="Preset durasi timer">
+            <button type="button" class="focus-preset-btn is-active" data-focus-preset="focus">Fokus 25m</button>
+            <button type="button" class="focus-preset-btn" data-focus-preset="deep">Deep Work 50m</button>
+            <button type="button" class="focus-preset-btn" data-focus-preset="break">Istirahat 5m</button>
+            <div class="focus-custom-group">
+              <label class="sr-only" for="focus-custom-minutes">Durasi custom menit</label>
+              <input
+                type="number"
+                id="focus-custom-minutes"
+                class="focus-custom-input mono"
+                min="1"
+                max="120"
+                value="25"
+                aria-label="Durasi custom dalam menit (1 sampai 120)"
+              >
+              <span class="focus-custom-unit">mnt</span>
+              <button type="button" id="focus-custom-apply-btn" class="btn-outline focus-custom-apply">Atur</button>
+            </div>
+          </div>
+
+          <div id="focus-timer-display" class="focus-timer-display mono">25:00</div>
+
+          <div class="progress-track focus-progress-track" aria-hidden="true">
+            <div id="focus-progress-fill" class="progress-fill"></div>
+          </div>
+
+          <div id="focus-timer-status" class="focus-timer-status">Fokus · 25 menit</div>
+
+          <div class="focus-controls">
+            <button type="button" id="focus-start-pause-btn" class="btn-notion-new focus-primary-btn">Mulai</button>
+            <button type="button" id="focus-reset-btn" class="btn-outline focus-secondary-btn">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
@@ -1117,6 +1416,71 @@
         <span class="cmd-footer-hint"><kbd class="mono">↑↓</kbd> Navigasi</span>
         <span class="cmd-footer-hint"><kbd class="mono">Enter</kbd> Pilih</span>
         <span class="cmd-footer-hint"><kbd class="mono">Esc</kbd> Tutup</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal (?) -->
+  <div id="shortcuts-overlay" class="cmd-overlay shortcuts-overlay" hidden>
+    <div class="cmd-modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+      <div class="shortcuts-header">
+        <div class="shortcuts-header-left">
+          <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+          <h2 id="shortcuts-title" class="shortcuts-title">Pintasan Keyboard</h2>
+        </div>
+        <button type="button" id="shortcuts-close-btn" class="icon-btn" title="Tutup (Esc)" aria-label="Tutup daftar pintasan">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="shortcuts-body">
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">Aksi &amp; Tugas</div>
+          <div class="shortcut-row">
+            <span>Fokus ke Quick-Add tugas baru</span>
+            <kbd class="kbd-hint mono">N</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Buka atau minimalkan Mode Fokus</span>
+            <kbd class="kbd-hint mono">F</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Buka Quick Find / Command Palette</span>
+            <kbd class="kbd-hint mono">Ctrl+K</kbd>
+          </div>
+        </div>
+        <div class="shortcuts-group">
+          <div class="shortcuts-group-title">Tampilan &amp; Navigasi</div>
+          <div class="shortcut-row">
+            <span>Pindah ke List View</span>
+            <kbd class="kbd-hint mono">1</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Pindah ke Board View</span>
+            <kbd class="kbd-hint mono">2</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Pindah ke Calendar View</span>
+            <kbd class="kbd-hint mono">3</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Tampilkan daftar pintasan ini</span>
+            <kbd class="kbd-hint mono">?</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span>Tutup modal, popover, drawer, atau fokus</span>
+            <kbd class="kbd-hint mono">Esc</kbd>
+          </div>
+        </div>
+      </div>
+      <div class="shortcuts-footer">
+        Pintasan otomatis nonaktif saat mengetik di dalam input atau catatan.
       </div>
     </div>
   </div>

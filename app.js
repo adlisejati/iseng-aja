@@ -55,6 +55,11 @@
   const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
   const MAX_BACKUP_TASKS = 5000;
   const TOAST_DURATION_MS = 5000;
+  const FOCUS_PRESETS = {
+    focus: { key: 'focus', label: 'Fokus', minutes: 25 },
+    deep: { key: 'deep', label: 'Deep Work', minutes: 50 },
+    break: { key: 'break', label: 'Istirahat', minutes: 5 },
+  };
 
   // =========================================
   // Profile Helpers (Validation & Normalization)
@@ -135,6 +140,44 @@
   let peekCloseTimer = null;
   let pendingBackupImport = null;
   let cmdPreviousFocus = null;
+  let shortcutsPreviousFocus = null;
+  let focusPreviousFocus = null;
+  let focusAudioCtx = null;
+
+  const quickAddDraft = {
+    duePreset: null, // 'today' | 'tomorrow' | 'week' | null
+    isPriority: false,
+    category: 'Harian',
+    categoryTouched: false,
+  };
+
+  const focusTimer = {
+    isOpen: false,
+    taskId: null,
+    presetKey: 'focus', // 'focus' | 'deep' | 'break' | 'custom'
+    sessionLabel: 'Fokus',
+    durationSeconds: 25 * 60,
+    remainingSeconds: 25 * 60,
+    status: 'idle', // 'idle' | 'running' | 'paused'
+    endTimestamp: null,
+    intervalId: null,
+  };
+
+  function normalizeFocusStats(raw) {
+    const result = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
+    Object.keys(raw).forEach((dateKey) => {
+      if (!isValidYMD(dateKey)) return;
+      const entry = raw[dateKey];
+      if (!entry || typeof entry !== 'object') return;
+      const minutes = Number.isFinite(entry.minutes) ? Math.max(0, Math.min(1440, Math.round(entry.minutes))) : 0;
+      const sessions = Number.isFinite(entry.sessions) ? Math.max(0, Math.min(200, Math.round(entry.sessions))) : 0;
+      if (minutes > 0 || sessions > 0) {
+        result[dateKey] = { minutes, sessions };
+      }
+    });
+    return result;
+  }
 
   function normalizeSubtasks(raw) {
     if (!Array.isArray(raw)) return [];
@@ -243,6 +286,9 @@
       accent: 'ocean',
       sortMode: 'manual',
       dueFilter: 'all',
+      statsCollapsed: false,
+      focusSoundEnabled: true,
+      focusStats: {},
       profile: createDefaultProfile(),
       tasks: [
         {
@@ -252,6 +298,7 @@
           status: 'in-progress',
           dueDate: today,
           isPriority: true,
+          archived: false,
           createdAt: now - 3600000 * 3,
           notes: 'Fokus pada kompleksitas waktu dan implementasi adjacency list.',
           subtasks: [
@@ -267,6 +314,7 @@
           status: 'todo',
           dueDate: tomorrow,
           isPriority: false,
+          archived: false,
           createdAt: now - 3600000 * 2,
           notes: '',
           subtasks: [],
@@ -278,6 +326,7 @@
           status: 'done',
           dueDate: today,
           isPriority: false,
+          archived: false,
           createdAt: now - 3600000,
           notes: '',
           subtasks: [],
@@ -305,9 +354,14 @@
     sidebarProgressText: document.getElementById('sidebar-progress-text'),
     sidebarProgressFill: document.getElementById('sidebar-progress-fill'),
     sidebarPriorityText: document.getElementById('sidebar-priority-text'),
+    openShortcutsBtn: document.getElementById('open-shortcuts-btn'),
 
     breadcrumbCurrent: document.getElementById('breadcrumb-current'),
     saveStatus: document.getElementById('save-status'),
+    focusOpenBtn: document.getElementById('focus-open-btn'),
+    focusMiniPill: document.getElementById('focus-mini-pill'),
+    focusMiniTime: document.getElementById('focus-mini-time'),
+    focusMiniLabel: document.getElementById('focus-mini-label'),
     themeSwitcherBtn: document.getElementById('theme-switcher-btn'),
     themeSwitcherLabel: document.getElementById('theme-switcher-label'),
     toggleCoverBtn: document.getElementById('toggle-cover-btn'),
@@ -338,17 +392,46 @@
     priorityAddSlot: document.getElementById('priority-add-slot'),
     priorityFullNote: document.getElementById('priority-full-note'),
 
+    statsPanel: document.getElementById('stats-panel'),
+    statsPanelToggle: document.getElementById('stats-panel-toggle'),
+    statsCollapsedSummary: document.getElementById('stats-collapsed-summary'),
+    statsPanelBody: document.getElementById('stats-panel-body'),
+    dashStatDone: document.getElementById('dash-stat-done'),
+    dashStatDonePct: document.getElementById('dash-stat-done-pct'),
+    dashStatDoneSub: document.getElementById('dash-stat-done-sub'),
+    dashStatIncomplete: document.getElementById('dash-stat-incomplete'),
+    dashStatIncompleteSub: document.getElementById('dash-stat-incomplete-sub'),
+    dashStatOverdueCard: document.getElementById('dash-stat-overdue-card'),
+    dashStatOverdue: document.getElementById('dash-stat-overdue'),
+    dashStatOverdueSub: document.getElementById('dash-stat-overdue-sub'),
+    dashStatFocusMins: document.getElementById('dash-stat-focus-mins'),
+    dashStatFocusSessions: document.getElementById('dash-stat-focus-sessions'),
+    dashStackedBar: document.getElementById('dash-stacked-bar'),
+    dashSegDone: document.getElementById('dash-seg-done'),
+    dashSegProgress: document.getElementById('dash-seg-progress'),
+    dashSegTodo: document.getElementById('dash-seg-todo'),
+    dashSegDoneCount: document.getElementById('dash-seg-done-count'),
+    dashSegProgressCount: document.getElementById('dash-seg-progress-count'),
+    dashSegTodoCount: document.getElementById('dash-seg-todo-count'),
+    dashCatSummary: document.getElementById('dash-cat-summary'),
+
     viewTabs: document.querySelectorAll('.view-tab'),
     filterCategoryBtn: document.getElementById('filter-category-btn'),
     filterCategoryLabel: document.getElementById('filter-category-label'),
     sortTasksBtn: document.getElementById('sort-tasks-btn'),
     sortTasksLabel: document.getElementById('sort-tasks-label'),
+    archiveDoneBtn: document.getElementById('archive-done-btn'),
     dueFilterChips: document.getElementById('due-filter-chips'),
     dueCountAll: document.getElementById('due-count-all'),
     dueCountToday: document.getElementById('due-count-today'),
     dueCountOverdue: document.getElementById('due-count-overdue'),
     overdueIndicator: document.getElementById('overdue-indicator'),
     overdueIndicatorText: document.getElementById('overdue-indicator-text'),
+    quickAddBar: document.getElementById('quick-add-bar'),
+    quickAddInput: document.getElementById('quick-add-input'),
+    quickAddSubmitBtn: document.getElementById('quick-add-submit-btn'),
+    quickAddChips: document.getElementById('quick-add-chips'),
+    quickPriorityChip: document.getElementById('quick-priority-chip'),
     dbSearchInput: document.getElementById('db-search-input'),
     dbSearchClear: document.getElementById('db-search-clear'),
     toolbarNewBtn: document.getElementById('toolbar-new-btn'),
@@ -427,6 +510,8 @@
 
     peekBackdrop: document.getElementById('peek-backdrop'),
     peekDrawer: document.getElementById('peek-drawer'),
+    peekFocusBtn: document.getElementById('peek-focus-btn'),
+    peekDuplicateBtn: document.getElementById('peek-duplicate-btn'),
     peekDeleteBtn: document.getElementById('peek-delete-btn'),
     peekCloseBtn: document.getElementById('peek-close-btn'),
     peekTitle: document.getElementById('peek-title'),
@@ -445,6 +530,27 @@
     cmdOverlay: document.getElementById('cmd-overlay'),
     cmdInput: document.getElementById('cmd-input'),
     cmdResults: document.getElementById('cmd-results'),
+
+    focusOverlay: document.getElementById('focus-overlay'),
+    focusTodayBadge: document.getElementById('focus-today-badge'),
+    focusSoundBtn: document.getElementById('focus-sound-btn'),
+    focusSoundIcon: document.getElementById('focus-sound-icon'),
+    focusSoundLabel: document.getElementById('focus-sound-label'),
+    focusMinimizeBtn: document.getElementById('focus-minimize-btn'),
+    focusMinimizeLabel: document.getElementById('focus-minimize-label'),
+    focusTaskPickerBtn: document.getElementById('focus-task-picker-btn'),
+    focusTaskPickerLabel: document.getElementById('focus-task-picker-label'),
+    focusTaskContent: document.getElementById('focus-task-content'),
+    focusCustomMinutes: document.getElementById('focus-custom-minutes'),
+    focusCustomApplyBtn: document.getElementById('focus-custom-apply-btn'),
+    focusTimerDisplay: document.getElementById('focus-timer-display'),
+    focusProgressFill: document.getElementById('focus-progress-fill'),
+    focusTimerStatus: document.getElementById('focus-timer-status'),
+    focusStartPauseBtn: document.getElementById('focus-start-pause-btn'),
+    focusResetBtn: document.getElementById('focus-reset-btn'),
+
+    shortcutsOverlay: document.getElementById('shortcuts-overlay'),
+    shortcutsCloseBtn: document.getElementById('shortcuts-close-btn'),
   };
 
   // =========================================
@@ -476,6 +582,7 @@
               status: validStatusKeys.includes(item.status) ? item.status : 'todo',
               dueDate: isValidYMD(item.dueDate) ? item.dueDate : null,
               isPriority: Boolean(item.isPriority),
+              archived: (validStatusKeys.includes(item.status) ? item.status : 'todo') === 'done' && Boolean(item.archived),
               createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
               notes: typeof item.notes === 'string' ? item.notes : '',
               subtasks: normalizeSubtasks(item.subtasks),
@@ -509,6 +616,9 @@
         accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : 'ocean',
         sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
         dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
+        statsCollapsed: Boolean(parsed.statsCollapsed),
+        focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
+        focusStats: normalizeFocusStats(parsed.focusStats),
         profile: normalizeProfile(parsed.profile),
         tasks,
         notes: typeof parsed.notes === 'string' ? parsed.notes : '',
@@ -753,6 +863,64 @@
     );
   }
 
+  function iconPlay(size = 14) {
+    return createSvgIcon([{ tag: 'polygon', attrs: { points: '5 3 19 12 5 21 5 3' } }], size);
+  }
+
+  function iconPause(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'rect', attrs: { x: '6', y: '4', width: '4', height: '16' } },
+        { tag: 'rect', attrs: { x: '14', y: '4', width: '4', height: '16' } },
+      ],
+      size
+    );
+  }
+
+  function iconTarget(size = 14) {
+    return createSvgIcon(
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '6' } },
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2' } },
+      ],
+      size
+    );
+  }
+
+  function iconVolume2(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+        { tag: 'path', attrs: { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' } },
+        { tag: 'path', attrs: { d: 'M19.07 4.93a10 10 0 0 1 0 14.14' } },
+      ],
+      size
+    );
+  }
+
+  function iconVolumeX(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+        { tag: 'line', attrs: { x1: '23', y1: '9', x2: '17', y2: '15' } },
+        { tag: 'line', attrs: { x1: '17', y1: '9', x2: '23', y2: '15' } },
+      ],
+      size
+    );
+  }
+
+  function iconHelpCircle(size = 14) {
+    return createSvgIcon(
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+        { tag: 'path', attrs: { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3' } },
+        { tag: 'line', attrs: { x1: '12', y1: '17', x2: '12.01', y2: '17' } },
+      ],
+      size
+    );
+  }
+
   // =========================================
   // Element Builders (XSS-safe textContent)
   // =========================================
@@ -856,6 +1024,17 @@
     const actions = document.createElement('div');
     actions.className = 'row-actions';
 
+    if (!options.showRestore) {
+      const focusBtn = document.createElement('button');
+      focusBtn.type = 'button';
+      focusBtn.className = 'row-action-btn';
+      focusBtn.dataset.action = 'start-focus';
+      focusBtn.title = 'Mulai Fokus';
+      focusBtn.setAttribute('aria-label', `Mulai Fokus: ${task.text}`);
+      focusBtn.appendChild(iconPlay(14));
+      actions.appendChild(focusBtn);
+    }
+
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
     openBtn.className = 'row-action-btn';
@@ -955,6 +1134,12 @@
     if (!options.hideStatus) {
       meta.appendChild(createStatusPillBtn(task));
     }
+    if (options.showArchivedBadge && task.archived) {
+      const archBadge = document.createElement('span');
+      archBadge.className = 'archived-pill';
+      archBadge.textContent = 'Diarsipkan';
+      meta.appendChild(archBadge);
+    }
     meta.appendChild(createCategoryPillBtn(task));
     meta.appendChild(createActionButtons(task, isPriorityFull, options));
     li.appendChild(meta);
@@ -1035,6 +1220,9 @@
   function getBaseFilteredTasks() {
     const q = searchQuery.trim().toLowerCase();
     return state.tasks.filter((task) => {
+      if (task.archived) {
+        return false;
+      }
       if (state.categoryFilter !== 'all' && task.category !== state.categoryFilter) {
         return false;
       }
@@ -1158,6 +1346,24 @@
     dom.coverBanner.classList.add(`cover-preset-${state.coverPreset}`);
   }
 
+  function getCurrentPageTitle() {
+    if (state.activePage === 'notes') return state.notesTitle;
+    if (state.activePage === 'archive') return 'Arsip Selesai';
+    if (state.activePage === 'profile') return 'Profil';
+    return state.pageTitle;
+  }
+
+  function updateDocumentTitle() {
+    const pageTitle = getCurrentPageTitle();
+    if (focusTimer.status === 'running') {
+      document.title = `${formatTimerMMSS(focusTimer.remainingSeconds)} • ${focusTimer.sessionLabel} — Daily Workspace`;
+    } else if (focusTimer.status === 'paused') {
+      document.title = `${formatTimerMMSS(focusTimer.remainingSeconds)} (Jeda) • ${focusTimer.sessionLabel} — Daily Workspace`;
+    } else {
+      document.title = `${pageTitle} — Daily Workspace`;
+    }
+  }
+
   function renderPageRouting() {
     dom.pageTasks.hidden = state.activePage !== 'tasks';
     dom.pageNotes.hidden = state.activePage !== 'notes';
@@ -1178,13 +1384,9 @@
     }
     dom.sidebarTasksLabel.textContent = state.pageTitle;
 
-    let currentTitle = state.pageTitle;
-    if (state.activePage === 'notes') currentTitle = state.notesTitle;
-    else if (state.activePage === 'archive') currentTitle = 'Arsip Selesai';
-    else if (state.activePage === 'profile') currentTitle = 'Profil';
-
+    const currentTitle = getCurrentPageTitle();
     dom.breadcrumbCurrent.textContent = currentTitle;
-    document.title = `${currentTitle} — Daily Workspace`;
+    updateDocumentTitle();
 
     if (state.activePage === 'notes') {
       window.requestAnimationFrame(() => autoResizeTextarea(dom.fullNotesEditor, 360));
@@ -1202,7 +1404,8 @@
 
     // Sidebar summary
     const isAllDone = total > 0 && percent === 100;
-    dom.sidebarTasksCount.textContent = String(total);
+    const unarchivedCount = state.tasks.filter((t) => !t.archived).length;
+    dom.sidebarTasksCount.textContent = String(unarchivedCount);
     dom.sidebarArchiveCount.textContent = String(done);
     dom.sidebarProgressText.textContent = `${done}/${total}`;
     dom.sidebarProgressFill.style.width = `${percent}%`;
@@ -1228,6 +1431,107 @@
     // Day Status pill
     dom.dayStatusText.textContent = state.dayStatus;
     dom.dayStatusBtn.className = `pill-trigger day-status-pill day-status-pill--${state.dayStatus.toLowerCase()}`;
+  }
+
+  function getTodayFocusStats() {
+    const todayKey = getTodayYMD();
+    const entry = state.focusStats && state.focusStats[todayKey];
+    return {
+      minutes: entry && Number.isFinite(entry.minutes) ? entry.minutes : 0,
+      sessions: entry && Number.isFinite(entry.sessions) ? entry.sessions : 0,
+    };
+  }
+
+  function renderDashboardStats() {
+    if (!dom.statsPanel) return;
+
+    const collapsed = Boolean(state.statsCollapsed);
+    dom.statsPanel.classList.toggle('is-collapsed', collapsed);
+    dom.statsPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+    dom.statsPanelBody.hidden = collapsed;
+
+    const total = state.tasks.length;
+    const doneCount = state.tasks.filter((t) => t.status === 'done').length;
+    const inProgressCount = state.tasks.filter((t) => t.status === 'in-progress').length;
+    const todoCount = state.tasks.filter((t) => t.status === 'todo').length;
+    const incompleteCount = todoCount + inProgressCount;
+    const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+    const overdueCount = state.tasks.filter(isTaskOverdue).length;
+    const todayFocus = getTodayFocusStats();
+
+    dom.statsCollapsedSummary.textContent = `${percent}% selesai · ${todayFocus.minutes} mnt fokus`;
+
+    dom.dashStatDone.textContent = String(doneCount);
+    dom.dashStatDonePct.textContent = `${percent}%`;
+    dom.dashStatDoneSub.textContent = `dari ${total} total tugas`;
+
+    dom.dashStatIncomplete.textContent = String(incompleteCount);
+    dom.dashStatIncompleteSub.textContent = `${todoCount} To Do · ${inProgressCount} In Progress`;
+
+    dom.dashStatOverdue.textContent = String(overdueCount);
+    dom.dashStatOverdueCard.classList.toggle('has-overdue', overdueCount > 0);
+    dom.dashStatOverdueCard.classList.toggle('is-filter-active', state.dueFilter === 'overdue');
+    dom.dashStatOverdueSub.textContent =
+      overdueCount > 0 ? 'Klik untuk filter tugas terlambat' : 'Semua tepat waktu';
+
+    dom.dashStatFocusMins.textContent = `${todayFocus.minutes} mnt`;
+    dom.dashStatFocusSessions.textContent = `${todayFocus.sessions} sesi hari ini`;
+
+    const donePct = total === 0 ? 0 : (doneCount / total) * 100;
+    const progressPct = total === 0 ? 0 : (inProgressCount / total) * 100;
+    const todoPct = total === 0 ? 0 : Math.max(0, 100 - donePct - progressPct);
+
+    dom.dashSegDone.style.width = `${donePct}%`;
+    dom.dashSegProgress.style.width = `${progressPct}%`;
+    dom.dashSegTodo.style.width = `${todoPct}%`;
+    dom.dashSegDone.hidden = doneCount === 0;
+    dom.dashSegProgress.hidden = inProgressCount === 0;
+    dom.dashSegTodo.hidden = todoCount === 0;
+
+    dom.dashSegDoneCount.textContent = String(doneCount);
+    dom.dashSegProgressCount.textContent = String(inProgressCount);
+    dom.dashSegTodoCount.textContent = String(todoCount);
+    dom.dashStackedBar.setAttribute(
+      'aria-label',
+      `Proporsi status: ${doneCount} selesai, ${inProgressCount} sedang dikerjakan, ${todoCount} belum mulai`
+    );
+
+    dom.dashCatSummary.replaceChildren();
+    CATEGORIES.forEach((cat) => {
+      const catTasks = state.tasks.filter((t) => t.category === cat);
+      const catDone = catTasks.filter((t) => t.status === 'done').length;
+      const catIncomplete = catTasks.length - catDone;
+      const catPct = catTasks.length === 0 ? 0 : Math.round((catDone / catTasks.length) * 100);
+      const key = cat.toLowerCase();
+
+      const item = document.createElement('div');
+      item.className = 'dash-cat-item';
+
+      const top = document.createElement('div');
+      top.className = 'dash-cat-top';
+
+      const pill = document.createElement('span');
+      pill.className = `category-pill category-pill--${key}`;
+      pill.appendChild(createCategoryPillContent(cat));
+
+      const counts = document.createElement('span');
+      counts.className = 'dash-cat-counts mono';
+      counts.textContent = `${catDone} selesai · ${catIncomplete} belum`;
+
+      top.appendChild(pill);
+      top.appendChild(counts);
+
+      const track = document.createElement('div');
+      track.className = 'dash-cat-track';
+      const fill = document.createElement('div');
+      fill.className = `dash-cat-fill cat-bar-fill--${key}`;
+      fill.style.width = `${catPct}%`;
+      track.appendChild(fill);
+
+      item.appendChild(top);
+      item.appendChild(track);
+      dom.dashCatSummary.appendChild(item);
+    });
   }
 
   function renderPriorityCallout() {
@@ -1297,6 +1601,13 @@
     const totalOverdue = state.tasks.filter(isTaskOverdue).length;
     dom.overdueIndicator.hidden = totalOverdue === 0;
     dom.overdueIndicatorText.textContent = `${totalOverdue} tugas terlambat`;
+
+    const unarchivedDoneCount = state.tasks.filter((t) => t.status === 'done' && !t.archived).length;
+    const showArchiveBtn =
+      unarchivedDoneCount > 0 && (state.activeView === 'list' || state.activeView === 'board');
+    if (dom.archiveDoneBtn) {
+      dom.archiveDoneBtn.hidden = !showArchiveBtn;
+    }
 
     dom.dbSearchClear.hidden = searchQuery.length === 0;
 
@@ -1499,6 +1810,7 @@
           disableDrag: true,
           hideStatus: true,
           showRestore: true,
+          showArchivedBadge: true,
         })
       );
     });
@@ -1510,11 +1822,16 @@
     renderShellPreferences();
     renderPageRouting();
     renderStatsAndProperties();
+    renderDashboardStats();
     renderPriorityCallout();
     renderDatabase();
     renderNotes();
     renderArchive();
     renderProfile();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusMode();
+    }
     if (activePeekTaskId) {
       renderPeekDrawer();
     }
@@ -1891,6 +2208,7 @@
       status: validStatus,
       dueDate: isValidYMD(dueDate) ? dueDate : null,
       isPriority: canPin,
+      archived: false,
       createdAt: Date.now(),
       notes: '',
       subtasks: [],
@@ -1908,8 +2226,10 @@
 
     const nextStatus = task.status === 'done' ? 'todo' : 'done';
     task.status = nextStatus;
-    if (nextStatus === 'done' && task.isPriority) {
-      task.isPriority = false;
+    if (nextStatus === 'done') {
+      if (task.isPriority) task.isPriority = false;
+    } else {
+      task.archived = false;
     }
     saveState();
     renderAll();
@@ -1920,8 +2240,10 @@
     if (!task || task.status === nextStatus) return;
 
     task.status = nextStatus;
-    if (nextStatus === 'done' && task.isPriority) {
-      task.isPriority = false;
+    if (nextStatus === 'done') {
+      if (task.isPriority) task.isPriority = false;
+    } else {
+      task.archived = false;
     }
     saveState();
     renderAll();
@@ -1994,6 +2316,9 @@
     if (activePeekTaskId === taskId) {
       closePeekDrawer();
     }
+    if (focusTimer.taskId === taskId) {
+      focusTimer.taskId = null;
+    }
     saveState();
     renderAll();
 
@@ -2036,6 +2361,9 @@
     if (activePeekTaskId && removedEntries.some((entry) => entry.task.id === activePeekTaskId)) {
       closePeekDrawer();
     }
+    if (focusTimer.taskId && removedEntries.some((entry) => entry.task.id === focusTimer.taskId)) {
+      focusTimer.taskId = null;
+    }
     state.tasks = state.tasks.filter((t) => t.status !== 'done');
     saveState();
     renderAll();
@@ -2062,6 +2390,69 @@
     });
   }
 
+  function archiveAllCompletedTasks() {
+    const targets = state.tasks.filter((t) => t.status === 'done' && !t.archived);
+    if (targets.length === 0) return;
+
+    const targetIds = targets.map((t) => t.id);
+    const capturedGen = backupGeneration;
+    targets.forEach((t) => {
+      t.archived = true;
+    });
+    if (activePeekTaskId && targetIds.includes(activePeekTaskId)) {
+      closePeekDrawer();
+    }
+    saveState();
+    renderAll();
+
+    showToast(`${targetIds.length} tugas selesai diarsipkan.`, {
+      type: 'info',
+      actionLabel: 'Batalkan',
+      onAction: () => {
+        if (backupGeneration !== capturedGen) return;
+        state.tasks.forEach((t) => {
+          if (targetIds.includes(t.id)) {
+            t.archived = false;
+          }
+        });
+        saveState();
+        renderAll();
+      },
+    });
+  }
+
+  function duplicateTask(taskId) {
+    const idx = state.tasks.findIndex((t) => t.id === taskId);
+    if (idx === -1) return null;
+    const source = state.tasks[idx];
+    const clonedText = `${source.text} (Salinan)`.slice(0, 180);
+    const cloned = {
+      id: generateId(),
+      text: clonedText,
+      category: source.category,
+      status: source.status === 'done' ? 'todo' : source.status,
+      dueDate: source.dueDate,
+      isPriority: false,
+      archived: false,
+      createdAt: Date.now(),
+      notes: typeof source.notes === 'string' ? source.notes : '',
+      subtasks: Array.isArray(source.subtasks)
+        ? source.subtasks.map((s) => ({
+            id: generateId(),
+            text: s.text,
+            done: Boolean(s.done),
+          }))
+        : [],
+    };
+
+    state.tasks.splice(idx + 1, 0, cloned);
+    saveState();
+    renderAll();
+    openPeekDrawer(cloned.id);
+    showToast('Tugas diduplikat.');
+    return cloned;
+  }
+
   function reorderTasks(sourceId, targetId, insertAfter) {
     if (sourceId === targetId) return;
     const fromIdx = state.tasks.findIndex((t) => t.id === sourceId);
@@ -2082,6 +2473,7 @@
     if (page !== 'profile') {
       cancelPendingBackupImport(false);
     }
+    closeFocusMode();
     closePeekDrawer();
     state.activePage = page;
     closeMobileSidebar();
@@ -2748,6 +3140,69 @@
         });
         dom.popover.appendChild(item);
       });
+    } else if (type === 'focus-task') {
+      heading.textContent = 'Pilih tugas fokus';
+      dom.popover.appendChild(heading);
+
+      const freeItem = document.createElement('button');
+      freeItem.type = 'button';
+      freeItem.className = 'popover-item';
+      freeItem.setAttribute('role', 'menuitem');
+      const freeLabel = document.createElement('span');
+      freeLabel.textContent = 'Mode Fokus Bebas';
+      freeItem.appendChild(freeLabel);
+      if (!focusTimer.taskId) {
+        const checkWrap = document.createElement('span');
+        checkWrap.className = 'popover-check';
+        checkWrap.appendChild(iconCheck(14));
+        freeItem.appendChild(checkWrap);
+      }
+      freeItem.addEventListener('click', () => {
+        focusTimer.taskId = null;
+        renderFocusMode();
+        closePopover();
+      });
+      dom.popover.appendChild(freeItem);
+
+      const incompleteTasks = state.tasks.filter((t) => t.status !== 'done' && !t.archived);
+      if (incompleteTasks.length > 0) {
+        const div = document.createElement('div');
+        div.className = 'popover-divider';
+        dom.popover.appendChild(div);
+
+        incompleteTasks.forEach((task) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'popover-item';
+          item.setAttribute('role', 'menuitem');
+
+          const left = document.createElement('span');
+          left.className = 'popover-item-left';
+          const dot = document.createElement('span');
+          dot.className = `cal-cat-dot cal-cat-dot--${task.category.toLowerCase()}`;
+          dot.style.marginTop = '0';
+          const txt = document.createElement('span');
+          txt.className = 'cmd-item-title';
+          txt.textContent = task.text;
+          left.appendChild(dot);
+          left.appendChild(txt);
+          item.appendChild(left);
+
+          if (focusTimer.taskId === task.id) {
+            const checkWrap = document.createElement('span');
+            checkWrap.className = 'popover-check';
+            checkWrap.appendChild(iconCheck(14));
+            item.appendChild(checkWrap);
+          }
+
+          item.addEventListener('click', () => {
+            focusTimer.taskId = task.id;
+            renderFocusMode();
+            closePopover();
+          });
+          dom.popover.appendChild(item);
+        });
+      }
     } else if (type === 'datepicker') {
       const isFocusTarget = !taskId;
       const task = isFocusTarget ? null : state.tasks.find((t) => t.id === taskId);
@@ -2926,8 +3381,24 @@
   }
 
   function jumpToTask(taskId) {
+    closeFocusMode();
     closePeekDrawer();
     const targetTask = state.tasks.find((t) => t.id === taskId);
+    if (targetTask && targetTask.archived) {
+      state.activePage = 'archive';
+      saveStateSilent();
+      renderAll();
+      window.requestAnimationFrame(() => {
+        const target = dom.archiveList.querySelector(`.db-row[data-id="${CSS.escape(taskId)}"]`);
+        if (target) {
+          target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          target.classList.add('is-highlighted');
+          window.setTimeout(() => target.classList.remove('is-highlighted'), 1200);
+        }
+      });
+      return;
+    }
+
     state.activePage = 'tasks';
     state.categoryFilter = 'all';
     state.dueFilter = 'all';
@@ -3045,6 +3516,7 @@
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closeFocusMode();
           closePeekDrawer();
           state.activePage = 'tasks';
           setView('list');
@@ -3058,6 +3530,7 @@
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closeFocusMode();
           closePeekDrawer();
           state.activePage = 'tasks';
           setView('board');
@@ -3071,6 +3544,7 @@
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closeFocusMode();
           closePeekDrawer();
           state.activePage = 'tasks';
           setView('calendar');
@@ -3100,6 +3574,34 @@
           saveState();
           renderShellPreferences();
         },
+      },
+      {
+        group: 'Aksi & Fokus',
+        title: 'Buka Mode Fokus & Pomodoro',
+        keywords: 'fokus focus pomodoro timer istirahat deep work',
+        meta: 'F',
+        icon: 'target',
+        run: () => openFocusMode(),
+      },
+      {
+        group: 'Aksi & Fokus',
+        title: state.statsCollapsed ? 'Tampilkan Ringkasan Statistik' : 'Lipat Ringkasan Statistik',
+        keywords: 'statistik ringkasan stats dashboard',
+        meta: 'Toggle',
+        icon: 'layout',
+        run: () => {
+          state.statsCollapsed = !state.statsCollapsed;
+          saveStateSilent();
+          renderDashboardStats();
+        },
+      },
+      {
+        group: 'Aksi & Fokus',
+        title: 'Lihat Pintasan Keyboard',
+        keywords: 'shortcut pintasan keyboard bantuan help',
+        meta: '?',
+        icon: 'help',
+        run: () => openShortcutsModal(),
       },
     ];
 
@@ -3157,6 +3659,10 @@
         left.appendChild(iconPlus(14));
       } else if (item.icon === 'layout') {
         left.appendChild(iconLayout(14));
+      } else if (item.icon === 'target') {
+        left.appendChild(iconTarget(14));
+      } else if (item.icon === 'help') {
+        left.appendChild(iconHelpCircle(14));
       } else {
         left.appendChild(iconFile(14));
       }
@@ -3211,6 +3717,9 @@
 
     if (action === 'toggle-done') {
       toggleTaskDone(taskId);
+    } else if (action === 'start-focus') {
+      closePopover();
+      openFocusMode(taskId);
     } else if (action === 'open-peek') {
       closePopover();
       openPeekDrawer(taskId);
@@ -3239,39 +3748,627 @@
     if (state.activePage !== 'tasks') {
       setPage('tasks');
     }
-    if (state.activeView === 'board') {
-      const todoSlot = dom.viewBoard.querySelector('.kanban-add-slot[data-status="todo"]');
-      openInlineCreator(todoSlot, {
-        placeholder: 'Ketik tugas baru di To Do...',
-        ghostLabel: 'New',
-        extraClass: 'kanban-ghost-btn',
-        addStatus: 'todo',
-        status: 'todo',
-        isPriority: false,
-      });
-    } else if (state.activeView === 'calendar') {
-      const targetYMD = isValidYMD(state.focusDate) ? state.focusDate : getTodayYMD();
-      const targetDate = parseYMD(targetYMD);
-      if (calendarViewYear !== targetDate.getFullYear() || calendarViewMonth !== targetDate.getMonth()) {
-        calendarViewYear = targetDate.getFullYear();
-        calendarViewMonth = targetDate.getMonth();
-        renderCalendarView();
-      }
-      const cell = dom.calGrid.querySelector(`.cal-cell[data-date="${targetYMD}"]`);
-      if (cell) {
-        cell.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        openCalendarInlineCreator(cell, targetYMD);
-      }
-    } else {
-      openInlineCreator(dom.listGhostSlot, {
-        placeholder: 'Ketik nama tugas baru...',
-        ghostLabel: 'New task',
-        btnId: 'list-ghost-btn',
-        extraClass: 'ghost-row-btn--list',
-        status: 'todo',
-        isPriority: false,
-      });
+    focusQuickAdd();
+  }
+
+  // =========================================
+  // Quick-Add Bar Pintar
+  // =========================================
+  function resolveQuickDueDate(preset) {
+    const today = getTodayYMD();
+    if (preset === 'today') return today;
+    if (preset === 'tomorrow') return addDaysYMD(today, 1);
+    if (preset === 'week') {
+      const dt = parseYMD(today);
+      const dayOfWeek = (dt.getDay() + 6) % 7; // Mon = 0 .. Sun = 6
+      const daysUntilSunday = 6 - dayOfWeek;
+      return addDaysYMD(today, daysUntilSunday >= 2 ? daysUntilSunday : 7);
     }
+    return null;
+  }
+
+  function renderQuickAddChips() {
+    if (!dom.quickAddChips) return;
+
+    dom.quickAddChips.querySelectorAll('[data-quick-due]').forEach((btn) => {
+      const preset = btn.dataset.quickDue;
+      const active = quickAddDraft.duePreset === preset;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+      const resolved = resolveQuickDueDate(preset);
+      if (resolved) {
+        btn.title = `Tenggat: ${formatIndonesianDate(parseYMD(resolved))}`;
+      }
+    });
+
+    if (dom.quickPriorityChip) {
+      dom.quickPriorityChip.classList.toggle('is-active', quickAddDraft.isPriority);
+      dom.quickPriorityChip.setAttribute('aria-pressed', String(quickAddDraft.isPriority));
+    }
+
+    dom.quickAddChips.querySelectorAll('[data-quick-category]').forEach((btn) => {
+      const active = quickAddDraft.category === btn.dataset.quickCategory;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function expandQuickAddBar() {
+    if (!dom.quickAddBar) return;
+    if (!quickAddDraft.categoryTouched) {
+      quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+    }
+    dom.quickAddBar.classList.add('is-expanded');
+    dom.quickAddChips.hidden = false;
+    dom.quickAddSubmitBtn.hidden = false;
+    renderQuickAddChips();
+  }
+
+  function collapseQuickAddBar() {
+    if (!dom.quickAddBar) return;
+    dom.quickAddBar.classList.remove('is-expanded');
+    dom.quickAddChips.hidden = true;
+    dom.quickAddSubmitBtn.hidden = true;
+  }
+
+  function focusQuickAdd() {
+    if (!dom.quickAddInput) return;
+    expandQuickAddBar();
+    window.requestAnimationFrame(() => {
+      dom.quickAddInput.focus();
+      dom.quickAddBar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  }
+
+  function submitQuickAddBar() {
+    if (!dom.quickAddInput) return;
+    const text = dom.quickAddInput.value.trim();
+    if (!text) {
+      dom.quickAddInput.focus();
+      return;
+    }
+
+    const dueDate = resolveQuickDueDate(quickAddDraft.duePreset);
+    const created = addTask({
+      text,
+      category: quickAddDraft.category,
+      status: 'todo',
+      dueDate,
+      isPriority: quickAddDraft.isPriority,
+    });
+
+    if (created) {
+      dom.quickAddInput.value = '';
+      quickAddDraft.duePreset = null;
+      quickAddDraft.isPriority = false;
+      quickAddDraft.categoryTouched = false;
+      quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+      renderQuickAddChips();
+    }
+    dom.quickAddInput.focus();
+  }
+
+  function bindQuickAddEvents() {
+    if (!dom.quickAddBar || !dom.quickAddInput) return;
+
+    dom.quickAddBar.addEventListener('focusin', () => {
+      expandQuickAddBar();
+    });
+
+    dom.quickAddChips.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button')) {
+        e.preventDefault();
+      }
+    });
+
+    dom.quickAddBar.addEventListener('focusout', () => {
+      window.requestAnimationFrame(() => {
+        if (!dom.quickAddBar.contains(document.activeElement) && !dom.quickAddInput.value.trim()) {
+          collapseQuickAddBar();
+        }
+      });
+    });
+
+    dom.quickAddInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitQuickAddBar();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        dom.quickAddInput.value = '';
+        quickAddDraft.duePreset = null;
+        quickAddDraft.isPriority = false;
+        quickAddDraft.categoryTouched = false;
+        collapseQuickAddBar();
+        dom.quickAddInput.blur();
+      }
+    });
+
+    dom.quickAddSubmitBtn.addEventListener('mousedown', (e) => e.preventDefault());
+    dom.quickAddSubmitBtn.addEventListener('click', submitQuickAddBar);
+
+    dom.quickAddChips.addEventListener('click', (e) => {
+      const dueBtn = e.target.closest('[data-quick-due]');
+      if (dueBtn) {
+        const preset = dueBtn.dataset.quickDue;
+        quickAddDraft.duePreset = quickAddDraft.duePreset === preset ? null : preset;
+        renderQuickAddChips();
+        return;
+      }
+
+      const prioBtn = e.target.closest('[data-quick-priority]');
+      if (prioBtn) {
+        if (!quickAddDraft.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+          showToast(
+            `Kuota Prioritas Hari Ini penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES}). Lepas salah satu prioritas terlebih dahulu.`,
+            'warning'
+          );
+          return;
+        }
+        quickAddDraft.isPriority = !quickAddDraft.isPriority;
+        renderQuickAddChips();
+        return;
+      }
+
+      const catBtn = e.target.closest('[data-quick-category]');
+      if (catBtn) {
+        quickAddDraft.category = catBtn.dataset.quickCategory;
+        quickAddDraft.categoryTouched = true;
+        renderQuickAddChips();
+      }
+    });
+  }
+
+  // =========================================
+  // Mode Fokus & Pomodoro Timer
+  // =========================================
+  function formatTimerMMSS(totalSeconds) {
+    const safe = Math.max(0, Math.floor(totalSeconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function unlockFocusAudio() {
+    if (!state.focusSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!focusAudioCtx) {
+        focusAudioCtx = new AudioCtx();
+      }
+      if (focusAudioCtx.state === 'suspended') {
+        focusAudioCtx.resume().catch(() => {});
+      }
+    } catch {
+      // Ignore audio initialization errors
+    }
+  }
+
+  function playFocusChime() {
+    if (!state.focusSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!focusAudioCtx) {
+        focusAudioCtx = new AudioCtx();
+      }
+      if (focusAudioCtx.state === 'suspended') {
+        focusAudioCtx.resume().catch(() => {});
+      }
+
+      const now = focusAudioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        const osc = focusAudioCtx.createOscillator();
+        const gain = focusAudioCtx.createGain();
+        const startAt = now + idx * 0.16;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startAt);
+
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.linearRampToValueAtTime(0.1, startAt + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.85);
+
+        osc.connect(gain);
+        gain.connect(focusAudioCtx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + 0.9);
+      });
+    } catch {
+      // Ignore Web Audio errors in unsupported environments
+    }
+  }
+
+  function stopFocusInterval() {
+    if (focusTimer.intervalId !== null) {
+      window.clearInterval(focusTimer.intervalId);
+      focusTimer.intervalId = null;
+    }
+  }
+
+  function recordFocusCompletion(minutes) {
+    const mins = Math.max(1, Math.round(minutes));
+    const todayKey = getTodayYMD();
+    if (!state.focusStats || typeof state.focusStats !== 'object') {
+      state.focusStats = {};
+    }
+    const prev = state.focusStats[todayKey] || { minutes: 0, sessions: 0 };
+    state.focusStats[todayKey] = {
+      minutes: Math.min(1440, prev.minutes + mins),
+      sessions: Math.min(200, prev.sessions + 1),
+    };
+    saveState();
+    renderDashboardStats();
+  }
+
+  function completeFocusSession() {
+    stopFocusInterval();
+    focusTimer.status = 'idle';
+    focusTimer.endTimestamp = null;
+    focusTimer.remainingSeconds = focusTimer.durationSeconds;
+
+    const completedMinutes = Math.max(1, Math.round(focusTimer.durationSeconds / 60));
+    if (focusTimer.presetKey !== 'break') {
+      recordFocusCompletion(completedMinutes);
+      showToast(`Sesi ${focusTimer.sessionLabel} selesai (${completedMinutes} menit tercatat).`);
+    } else {
+      showToast('Waktu istirahat selesai.');
+    }
+
+    playFocusChime();
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusMode();
+    }
+  }
+
+  function tickFocusTimer() {
+    if (focusTimer.status !== 'running' || !focusTimer.endTimestamp) return;
+    const remaining = Math.max(0, Math.ceil((focusTimer.endTimestamp - Date.now()) / 1000));
+    if (remaining !== focusTimer.remainingSeconds) {
+      focusTimer.remainingSeconds = remaining;
+      updateDocumentTitle();
+      renderFocusMiniPill();
+      if (focusTimer.isOpen) {
+        renderFocusTimerUI();
+      }
+    }
+    if (remaining <= 0) {
+      completeFocusSession();
+    }
+  }
+
+  function startFocusTimer() {
+    if (focusTimer.status === 'running') return;
+    unlockFocusAudio();
+    if (focusTimer.remainingSeconds <= 0) {
+      focusTimer.remainingSeconds = focusTimer.durationSeconds;
+    }
+    focusTimer.status = 'running';
+    focusTimer.endTimestamp = Date.now() + focusTimer.remainingSeconds * 1000;
+    stopFocusInterval();
+    focusTimer.intervalId = window.setInterval(tickFocusTimer, 250);
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusTimerUI();
+    }
+  }
+
+  function pauseFocusTimer() {
+    if (focusTimer.status !== 'running') return;
+    if (focusTimer.endTimestamp) {
+      focusTimer.remainingSeconds = Math.max(0, Math.ceil((focusTimer.endTimestamp - Date.now()) / 1000));
+    }
+    stopFocusInterval();
+    focusTimer.status = 'paused';
+    focusTimer.endTimestamp = null;
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusTimerUI();
+    }
+  }
+
+  function resetFocusTimer() {
+    stopFocusInterval();
+    focusTimer.status = 'idle';
+    focusTimer.endTimestamp = null;
+    focusTimer.remainingSeconds = focusTimer.durationSeconds;
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusTimerUI();
+    }
+  }
+
+  function applyFocusPreset(presetKey) {
+    const preset = FOCUS_PRESETS[presetKey];
+    if (!preset) return;
+    stopFocusInterval();
+    focusTimer.status = 'idle';
+    focusTimer.endTimestamp = null;
+    focusTimer.presetKey = preset.key;
+    focusTimer.sessionLabel = preset.label;
+    focusTimer.durationSeconds = preset.minutes * 60;
+    focusTimer.remainingSeconds = preset.minutes * 60;
+    if (dom.focusCustomMinutes) {
+      dom.focusCustomMinutes.value = String(preset.minutes);
+    }
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusTimerUI();
+    }
+  }
+
+  function applyCustomFocusMinutes() {
+    if (!dom.focusCustomMinutes) return;
+    const rawVal = Number.parseInt(dom.focusCustomMinutes.value, 10);
+    if (!Number.isFinite(rawVal) || rawVal < 1 || rawVal > 120) {
+      showToast('Masukkan durasi antara 1 hingga 120 menit.', 'warning');
+      dom.focusCustomMinutes.value = String(Math.max(1, Math.round(focusTimer.durationSeconds / 60)));
+      return;
+    }
+    stopFocusInterval();
+    focusTimer.status = 'idle';
+    focusTimer.endTimestamp = null;
+    focusTimer.presetKey = 'custom';
+    focusTimer.sessionLabel = 'Fokus Custom';
+    focusTimer.durationSeconds = rawVal * 60;
+    focusTimer.remainingSeconds = rawVal * 60;
+    updateDocumentTitle();
+    renderFocusMiniPill();
+    if (focusTimer.isOpen) {
+      renderFocusTimerUI();
+    }
+  }
+
+  function renderFocusMiniPill() {
+    if (!dom.focusMiniPill || !dom.focusOpenBtn) return;
+    const showMini = !focusTimer.isOpen && (focusTimer.status === 'running' || focusTimer.status === 'paused');
+    dom.focusMiniPill.hidden = !showMini;
+    dom.focusOpenBtn.hidden = showMini;
+    if (showMini) {
+      dom.focusMiniTime.textContent = formatTimerMMSS(focusTimer.remainingSeconds);
+      dom.focusMiniLabel.textContent = focusTimer.sessionLabel;
+      dom.focusMiniPill.classList.toggle('is-paused', focusTimer.status === 'paused');
+    }
+  }
+
+  function renderFocusTaskSection() {
+    if (!dom.focusTaskContent || !dom.focusTaskPickerLabel) return;
+
+    const activeTask = focusTimer.taskId ? state.tasks.find((t) => t.id === focusTimer.taskId) : null;
+    if (!activeTask) {
+      focusTimer.taskId = null;
+      dom.focusTaskPickerLabel.textContent = 'Mode Fokus Bebas';
+      dom.focusTaskContent.replaceChildren();
+
+      const title = document.createElement('h3');
+      title.className = 'focus-free-title';
+      title.textContent = 'Mode Fokus Bebas';
+
+      const desc = document.createElement('p');
+      desc.className = 'focus-free-desc';
+      desc.textContent = 'Pilih tugas dari daftar jika ingin melacak progres dan sub-tugas selama sesi ini.';
+
+      dom.focusTaskContent.appendChild(title);
+      dom.focusTaskContent.appendChild(desc);
+      return;
+    }
+
+    dom.focusTaskPickerLabel.textContent = activeTask.text;
+    dom.focusTaskContent.replaceChildren();
+
+    const title = document.createElement('h3');
+    title.className = 'focus-task-title';
+    title.textContent = activeTask.text;
+    dom.focusTaskContent.appendChild(title);
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'focus-task-meta';
+
+    const pills = document.createElement('div');
+    pills.className = 'focus-task-pills';
+
+    const catPill = document.createElement('span');
+    catPill.className = `category-pill category-pill--${activeTask.category.toLowerCase()}`;
+    catPill.appendChild(createCategoryPillContent(activeTask.category));
+    pills.appendChild(catPill);
+
+    const statusPill = document.createElement('span');
+    statusPill.className = `status-pill status-pill--${activeTask.status}`;
+    const stDot = document.createElement('span');
+    stDot.className = 'status-dot';
+    const stLabel = document.createElement('span');
+    stLabel.textContent = getStatusLabel(activeTask.status);
+    statusPill.appendChild(stDot);
+    statusPill.appendChild(stLabel);
+    pills.appendChild(statusPill);
+
+    if (activeTask.dueDate) {
+      const dueBadge = document.createElement('span');
+      dueBadge.className = `due-date-btn mono${isTaskOverdue(activeTask) ? ' is-overdue' : ''}`;
+      dueBadge.appendChild(iconCalendar(12));
+      const dueTxt = document.createElement('span');
+      dueTxt.textContent = formatShortDueDate(activeTask.dueDate);
+      dueBadge.appendChild(dueTxt);
+      pills.appendChild(dueBadge);
+    }
+
+    metaRow.appendChild(pills);
+
+    if (activeTask.status !== 'done') {
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.id = 'focus-complete-task-btn';
+      doneBtn.className = 'btn-outline focus-complete-btn';
+      doneBtn.dataset.focusCompleteTask = activeTask.id;
+      doneBtn.appendChild(iconCheckCircle(14));
+      const doneTxt = document.createElement('span');
+      doneTxt.textContent = 'Tandai Tugas Selesai';
+      doneBtn.appendChild(doneTxt);
+      metaRow.appendChild(doneBtn);
+    }
+
+    dom.focusTaskContent.appendChild(metaRow);
+
+    const subtasks = Array.isArray(activeTask.subtasks) ? activeTask.subtasks : [];
+    if (subtasks.length > 0) {
+      const subWrap = document.createElement('div');
+      subWrap.className = 'focus-subtasks';
+
+      const subDone = subtasks.filter((s) => s.done).length;
+      const subHeader = document.createElement('div');
+      subHeader.className = 'focus-subtasks-header';
+      const subTitle = document.createElement('span');
+      subTitle.textContent = 'Sub-tugas';
+      const subCount = document.createElement('span');
+      subCount.className = 'mono';
+      subCount.textContent = `${subDone}/${subtasks.length}`;
+      subHeader.appendChild(subTitle);
+      subHeader.appendChild(subCount);
+      subWrap.appendChild(subHeader);
+
+      const list = document.createElement('ul');
+      list.className = 'subtask-list';
+      list.setAttribute('aria-label', 'Checklist sub-tugas Mode Fokus');
+      subtasks.forEach((sub) => {
+        const li = document.createElement('li');
+        li.className = `subtask-row${sub.done ? ' is-completed' : ''}`;
+
+        const cb = document.createElement('button');
+        cb.type = 'button';
+        cb.className = 'task-checkbox';
+        cb.dataset.focusSubtaskId = sub.id;
+        cb.setAttribute('role', 'checkbox');
+        cb.setAttribute('aria-checked', String(sub.done));
+        cb.setAttribute('aria-label', sub.done ? `Tandai belum selesai: ${sub.text}` : `Tandai selesai: ${sub.text}`);
+        cb.appendChild(iconCheck(11));
+
+        const txt = document.createElement('span');
+        txt.className = 'subtask-text';
+        txt.textContent = sub.text;
+
+        li.appendChild(cb);
+        li.appendChild(txt);
+        list.appendChild(li);
+      });
+      subWrap.appendChild(list);
+      dom.focusTaskContent.appendChild(subWrap);
+    }
+  }
+
+  function renderFocusTimerUI() {
+    if (!dom.focusOverlay) return;
+
+    const todayFocus = getTodayFocusStats();
+    dom.focusTodayBadge.textContent = `${todayFocus.minutes} mnt · ${todayFocus.sessions} sesi`;
+
+    dom.focusTimerDisplay.textContent = formatTimerMMSS(focusTimer.remainingSeconds);
+
+    const elapsed = Math.max(0, focusTimer.durationSeconds - focusTimer.remainingSeconds);
+    const pct = focusTimer.durationSeconds > 0 ? Math.min(100, Math.round((elapsed / focusTimer.durationSeconds) * 100)) : 0;
+    dom.focusProgressFill.style.width = `${pct}%`;
+
+    const totalMins = Math.max(1, Math.round(focusTimer.durationSeconds / 60));
+    const stateText =
+      focusTimer.status === 'running'
+        ? 'Berjalan'
+        : focusTimer.status === 'paused'
+          ? 'Dijeda'
+          : 'Siap';
+    dom.focusTimerStatus.textContent = `${focusTimer.sessionLabel} · ${totalMins} menit · ${stateText}`;
+
+    dom.focusOverlay.querySelectorAll('[data-focus-preset]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.focusPreset === focusTimer.presetKey);
+    });
+
+    dom.focusStartPauseBtn.replaceChildren();
+    if (focusTimer.status === 'running') {
+      dom.focusStartPauseBtn.appendChild(iconPause(16));
+      const lbl = document.createElement('span');
+      lbl.textContent = 'Jeda';
+      dom.focusStartPauseBtn.appendChild(lbl);
+    } else {
+      dom.focusStartPauseBtn.appendChild(iconPlay(14));
+      const lbl = document.createElement('span');
+      lbl.textContent = focusTimer.status === 'paused' ? 'Lanjutkan' : 'Mulai';
+      dom.focusStartPauseBtn.appendChild(lbl);
+    }
+
+    dom.focusMinimizeLabel.textContent =
+      focusTimer.status === 'running' || focusTimer.status === 'paused' ? 'Minimalkan' : 'Tutup';
+
+    dom.focusSoundBtn.setAttribute('aria-pressed', String(state.focusSoundEnabled));
+    dom.focusSoundBtn.classList.toggle('is-active', state.focusSoundEnabled);
+    dom.focusSoundIcon.replaceChildren(state.focusSoundEnabled ? iconVolume2(16) : iconVolumeX(16));
+    dom.focusSoundLabel.textContent = state.focusSoundEnabled ? 'Suara Aktif' : 'Suara Mati';
+  }
+
+  function renderFocusMode() {
+    renderFocusTaskSection();
+    renderFocusTimerUI();
+    renderFocusMiniPill();
+  }
+
+  function openFocusMode(taskId) {
+    closePopover();
+    closeCommandPalette();
+    closeShortcutsModal();
+    closePeekDrawer();
+    closeMobileSidebar();
+
+    if (taskId !== undefined) {
+      focusTimer.taskId = taskId || null;
+    } else if (focusTimer.taskId && !state.tasks.some((t) => t.id === focusTimer.taskId)) {
+      focusTimer.taskId = null;
+    }
+
+    focusPreviousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusTimer.isOpen = true;
+    dom.focusOverlay.hidden = false;
+    renderFocusMode();
+    window.requestAnimationFrame(() => {
+      if (dom.focusStartPauseBtn) dom.focusStartPauseBtn.focus();
+    });
+  }
+
+  function closeFocusMode(restoreFocus = false) {
+    if (!focusTimer.isOpen) return;
+    closePopover();
+    focusTimer.isOpen = false;
+    dom.focusOverlay.hidden = true;
+    renderFocusMiniPill();
+    if (restoreFocus && focusPreviousFocus && focusPreviousFocus.isConnected) {
+      focusPreviousFocus.focus();
+    }
+    focusPreviousFocus = null;
+  }
+
+  // =========================================
+  // Keyboard Shortcuts Modal (?)
+  // =========================================
+  function openShortcutsModal() {
+    closePopover();
+    closeCommandPalette();
+    shortcutsPreviousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dom.shortcutsOverlay.hidden = false;
+    window.requestAnimationFrame(() => dom.shortcutsCloseBtn.focus());
+  }
+
+  function closeShortcutsModal(restoreFocus = false) {
+    if (!dom.shortcutsOverlay || dom.shortcutsOverlay.hidden) return;
+    dom.shortcutsOverlay.hidden = true;
+    if (restoreFocus && shortcutsPreviousFocus && shortcutsPreviousFocus.isConnected) {
+      shortcutsPreviousFocus.focus();
+    }
+    shortcutsPreviousFocus = null;
   }
 
   function bindEditablePageTitle(el, stateKey, fallback) {
@@ -3592,7 +4689,8 @@
         !t.id ||
         typeof t.text !== 'string' ||
         (t.notes !== undefined && typeof t.notes !== 'string') ||
-        (t.subtasks !== undefined && !Array.isArray(t.subtasks))
+        (t.subtasks !== undefined && !Array.isArray(t.subtasks)) ||
+        (t.archived !== undefined && typeof t.archived !== 'boolean')
     );
     if (badTask) {
       return { error: 'Ada tugas dengan struktur tidak valid.' };
@@ -3602,6 +4700,12 @@
     }
     if (payload.profile !== undefined && (payload.profile === null || typeof payload.profile !== 'object')) {
       return { error: 'Profil pada backup tidak valid.' };
+    }
+    if (
+      payload.focusStats !== undefined &&
+      (payload.focusStats === null || typeof payload.focusStats !== 'object' || Array.isArray(payload.focusStats))
+    ) {
+      return { error: 'Statistik fokus pada backup tidak valid.' };
     }
     return { payload };
   }
@@ -3644,6 +4748,9 @@
     calendarViewMonth = focus.getMonth();
     closePopover();
     closePeekDrawer();
+    if (focusTimer.taskId && !state.tasks.some((t) => t.id === focusTimer.taskId)) {
+      focusTimer.taskId = null;
+    }
     renderAll();
     flashSaveIndicator();
     backupGeneration += 1;
@@ -3815,6 +4922,18 @@
     dom.peekBackdrop.addEventListener('click', closePeekDrawer);
     dom.peekCloseBtn.addEventListener('click', closePeekDrawer);
 
+    dom.peekFocusBtn.addEventListener('click', () => {
+      if (!activePeekTaskId) return;
+      const targetId = activePeekTaskId;
+      closePeekDrawer();
+      openFocusMode(targetId);
+    });
+
+    dom.peekDuplicateBtn.addEventListener('click', () => {
+      if (!activePeekTaskId) return;
+      duplicateTask(activePeekTaskId);
+    });
+
     dom.peekDeleteBtn.addEventListener('click', () => {
       if (!activePeekTaskId) return;
       const targetId = activePeekTaskId;
@@ -3940,11 +5059,20 @@
       setPage(btn.dataset.page);
     });
 
-    // Search button in sidebar
+    // Search & Shortcuts buttons in sidebar
     dom.openSearchBtn.addEventListener('click', () => {
       closeMobileSidebar();
       openCommandPalette();
     });
+
+    dom.openShortcutsBtn.addEventListener('click', () => {
+      closeMobileSidebar();
+      openShortcutsModal();
+    });
+
+    // Topbar Focus Mode triggers
+    dom.focusOpenBtn.addEventListener('click', () => openFocusMode());
+    dom.focusMiniPill.addEventListener('click', () => openFocusMode());
 
     // Topbar theme switcher & toggles
     dom.themeSwitcherBtn.addEventListener('click', (e) => {
@@ -3987,6 +5115,27 @@
     bindEditablePageTitle(dom.pageTitleNotes, 'notesTitle', 'Catatan Kilat');
     bindProfileEvents();
     bindPeekEvents();
+    bindQuickAddEvents();
+
+    // Dashboard Statistics Panel
+    dom.statsPanelToggle.addEventListener('click', () => {
+      state.statsCollapsed = !state.statsCollapsed;
+      saveStateSilent();
+      renderDashboardStats();
+    });
+
+    dom.dashStatOverdueCard.addEventListener('click', () => {
+      const nextFilter = state.dueFilter === 'overdue' ? 'all' : 'overdue';
+      state.dueFilter = nextFilter;
+      saveStateSilent();
+      renderAll();
+      if (nextFilter === 'overdue') {
+        const dbSection = dom.pageTasks.querySelector('.database-section');
+        if (dbSection) {
+          dbSection.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+      }
+    });
 
     // Priority ghost add
     dom.priorityAddSlot.addEventListener('click', (e) => {
@@ -4047,6 +5196,8 @@
       e.stopPropagation();
       openPopover({ type: 'sort-tasks', triggerEl: dom.sortTasksBtn });
     });
+
+    dom.archiveDoneBtn.addEventListener('click', archiveAllCompletedTasks);
 
     dom.dueFilterChips.addEventListener('click', (e) => {
       const chip = e.target.closest('.due-chip[data-due-filter]');
@@ -4243,12 +5394,86 @@
     if (peekBodyEl) {
       peekBodyEl.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
     }
+    dom.focusOverlay.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
 
-    // Global Keyboard Shortcuts (Ctrl+K, N, Esc)
+    // Focus Mode events
+    dom.focusMinimizeBtn.addEventListener('click', () => closeFocusMode(true));
+
+    dom.focusSoundBtn.addEventListener('click', () => {
+      state.focusSoundEnabled = !state.focusSoundEnabled;
+      saveState();
+      renderFocusTimerUI();
+      if (state.focusSoundEnabled) {
+        unlockFocusAudio();
+      }
+    });
+
+    dom.focusTaskPickerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPopover({ type: 'focus-task', triggerEl: dom.focusTaskPickerBtn });
+    });
+
+    dom.focusTaskContent.addEventListener('click', (e) => {
+      const completeBtn = e.target.closest('[data-focus-complete-task]');
+      if (completeBtn) {
+        const id = completeBtn.dataset.focusCompleteTask;
+        updateTaskStatus(id, 'done');
+        showToast('Tugas ditandai selesai.');
+        return;
+      }
+
+      const subCb = e.target.closest('[data-focus-subtask-id]');
+      if (subCb && focusTimer.taskId) {
+        toggleSubtaskDone(focusTimer.taskId, subCb.dataset.focusSubtaskId);
+      }
+    });
+
+    dom.focusOverlay.addEventListener('click', (e) => {
+      const presetBtn = e.target.closest('[data-focus-preset]');
+      if (presetBtn) {
+        applyFocusPreset(presetBtn.dataset.focusPreset);
+      }
+    });
+
+    dom.focusCustomApplyBtn.addEventListener('click', applyCustomFocusMinutes);
+    dom.focusCustomMinutes.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyCustomFocusMinutes();
+      }
+    });
+
+    dom.focusStartPauseBtn.addEventListener('click', () => {
+      if (focusTimer.status === 'running') {
+        pauseFocusTimer();
+      } else {
+        startFocusTimer();
+      }
+    });
+
+    dom.focusResetBtn.addEventListener('click', resetFocusTimer);
+
+    // Shortcuts Modal events
+    dom.shortcutsCloseBtn.addEventListener('click', () => closeShortcutsModal(true));
+    dom.shortcutsOverlay.addEventListener('click', (e) => {
+      if (e.target === dom.shortcutsOverlay) {
+        closeShortcutsModal(true);
+      }
+    });
+
+    function isEditableTarget(el) {
+      if (!(el instanceof Element)) return false;
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      return Boolean(el.isContentEditable || el.closest('[contenteditable="true"]'));
+    }
+
+    // Global Keyboard Shortcuts (Ctrl+K, ?, N, F, 1/2/3, Esc)
     document.addEventListener('keydown', (e) => {
       // Ctrl+K / Cmd+K -> Quick Find / Command Palette
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        closeShortcutsModal();
         if (dom.cmdOverlay.hidden) {
           openCommandPalette();
         } else {
@@ -4259,6 +5484,11 @@
 
       // Esc -> strict top-to-bottom layer dismissal
       if (e.key === 'Escape') {
+        if (!dom.shortcutsOverlay.hidden) {
+          e.preventDefault();
+          closeShortcutsModal(true);
+          return;
+        }
         if (!dom.cmdOverlay.hidden) {
           e.preventDefault();
           closeCommandPalette(true);
@@ -4267,6 +5497,11 @@
         if (!dom.popover.hidden) {
           e.preventDefault();
           closePopover(true);
+          return;
+        }
+        if (focusTimer.isOpen) {
+          e.preventDefault();
+          closeFocusMode(true);
           return;
         }
         if (activePeekTaskId) {
@@ -4285,33 +5520,60 @@
           return;
         }
         const active = document.activeElement;
-        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+        if (active && isEditableTarget(active)) {
           active.blur();
         }
         return;
       }
 
-      // N -> open inline new task (only when not typing & no modal open)
-      const activeEl = document.activeElement;
-      const isTyping =
-        activeEl &&
-        (activeEl.tagName === 'INPUT' ||
-          activeEl.tagName === 'TEXTAREA' ||
-          activeEl.isContentEditable);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isEditableTarget(document.activeElement) || isEditableTarget(e.target)) return;
 
-      if (
-        (e.key === 'n' || e.key === 'N') &&
-        !isTyping &&
-        dom.cmdOverlay.hidden &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey
-      ) {
+      // ? -> Toggle Keyboard Shortcuts modal
+      if (e.key === '?') {
+        if (!dom.cmdOverlay.hidden) return;
+        e.preventDefault();
+        if (dom.shortcutsOverlay.hidden) {
+          openShortcutsModal();
+        } else {
+          closeShortcutsModal(true);
+        }
+        return;
+      }
+
+      if (!dom.shortcutsOverlay.hidden || !dom.cmdOverlay.hidden) return;
+
+      // F -> Toggle Focus Mode
+      if ((e.key === 'f' || e.key === 'F') && !e.shiftKey) {
+        e.preventDefault();
+        if (focusTimer.isOpen) {
+          closeFocusMode(true);
+        } else {
+          openFocusMode();
+        }
+        return;
+      }
+
+      if (focusTimer.isOpen) return;
+
+      // N -> Focus Quick-Add Bar
+      if ((e.key === 'n' || e.key === 'N') && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
         window.requestAnimationFrame(() => {
           triggerQuickNewTask();
         });
+        return;
+      }
+
+      // 1 / 2 / 3 -> Switch List / Board / Calendar view
+      if (!e.shiftKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
+        e.preventDefault();
+        const viewMap = { 1: 'list', 2: 'board', 3: 'calendar' };
+        if (state.activePage !== 'tasks') {
+          setPage('tasks');
+        }
+        setView(viewMap[e.key]);
       }
     });
 

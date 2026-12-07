@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-workspace-v1';
+const CACHE_NAME = 'daily-workspace-v2';
 const CORE_ASSETS = [
   './',
   './index.html',

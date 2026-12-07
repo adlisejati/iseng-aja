@@ -4,7 +4,7 @@
 - **Nama Project:** Daily Workspace (`iseng-aja`)
 - **Tujuan:** Aplikasi web pengelola tugas dan catatan harian yang meniru estetika, kepadatan informasi, dan alur interaksi **Notion Dark Mode** secara ringan tanpa *bloat*.
 - **Target Pengguna:** Pengguna tunggal (personal productivity) di browser desktop maupun mobile.
-- **Tech Stack (Wajib):** Murni 3 file statis (`index.html`, `style.css`, `app.js`) menggunakan Vanilla HTML5, CSS3, dan ES6+ JavaScript. Berjalan langsung via file statis atau GitHub Pages tanpa proses *build*.
+- **Tech Stack (Wajib):** Murni file statis (`index.html`, `style.css`, `app.js`) menggunakan Vanilla HTML5, CSS3, dan ES6+ JavaScript ditambah aset PWA statis (`manifest.json`, `sw.js`, `icons/`). Berjalan langsung via file statis atau GitHub Pages tanpa proses *build*.
 
 ---
 
@@ -62,7 +62,34 @@
 - **Popover `Urutkan`** di toolbar database (di sebelah Filter Kategori): `Manual (Default)`, `Tenggat Terdekat`, `Prioritas Dulu`, `Terbaru`. Drag-reorder List hanya aktif pada mode `Manual`.
 - **Chip filter tenggat cepat:** `Semua`, `Hari Ini`, `Terlambat` (dengan jumlah tugas).
 - **Indikator terlambat:** Jumlah tugas yang melewati hari ini dan belum selesai ditampilkan dengan warna merah redup; klik untuk langsung memfilter tugas terlambat.
-- Tema, aksen, mode urut, filter tenggat, catatan, dan sub-tasks ikut ter-backup lewat Export/Import JSON.
+- **Theme, Aksen, Mode Fokus & Statistik:** Tema, aksen, mode urut, filter tenggat, catatan, sub-tasks, statistik fokus harian (`focusStats`), status lipat panel statistik (`statsCollapsed`), status bunyi fokus (`focusSoundEnabled`), dan flag arsip tugas (`archived`) ikut ter-backup lewat Export/Import JSON.
+
+### I. Mode Fokus (Focus Mode & Pomodoro)
+- **Pemicu:** Tombol `Fokus` di Topbar dan tombol aksi cepat `Mulai Fokus` (ikon play/target) pada baris List, kartu Board, Priority row, serta Side Peek Drawer.
+- **Tampilan Bebas Distraksi:** Overlay fullscreen bersih sesuai tema aktif (`Warm Dark`, `Midnight Slate`, `Warm Light`).
+- **Panel Tugas Aktif:** Menampilkan tugas yang dipilih beserta checklist sub-tasks-nya (dapat dicentang langsung di Mode Fokus) dan tombol `Tandai Tugas Selesai`, serta custom Notion popover pemilih tugas untuk mengganti tugas aktif ke tugas belum selesai atau beralih ke `Mode Fokus Bebas` (tanpa `<select>` bawaan browser).
+- **Timer Pomodoro:** Angka besar `JetBrains Mono` dengan preset `Fokus 25m`, `Deep Work 50m`, `Istirahat 5m`, serta input durasi custom (`1–120` menit).
+- **Kontrol & Audio:** Tombol `Mulai`/`Jeda`, `Reset`, dan toggle bunyi notifikasi (chime lembut murni Web Audio API saat sesi selesai, tanpa file audio eksternal).
+- **Live Title & Mini-Pill:** Memperbarui `document.title` secara langsung saat timer berjalan (mis. `24:59 • Fokus — Daily Workspace`), dan menampilkan mini-pill timer di Topbar saat Mode Fokus diminimalkan.
+- **Persistensi Statistik Fokus:** Total menit dan jumlah sesi fokus per tanggal (`YYYY-MM-DD`) tersimpan di `localStorage` (`focusStats`) dan ikut dalam Export/Import Backup JSON.
+
+### J. Ringkasan Statistik di Dashboard
+- **Panel Lipat Minimalis:** Panel bergaya Notion Callout/Grid di halaman `Daily Tasks` tepat di atas area database `Daftar Kegiatan`, dapat dilipat/dibuka lewat toggle dan state lipatnya (`statsCollapsed`) tersimpan di `localStorage`.
+- **4 Kartu Metrik (`JetBrains Mono`):**
+  1. `Selesai` (jumlah tugas selesai & persentase penyelesaian).
+  2. `Belum Selesai` (jumlah tugas aktif dengan rincian `To Do` + `In Progress`).
+  3. `Terlambat` (berwarna `--danger-text` saat > 0, dapat diklik untuk langsung memfilter tugas terlambat).
+  4. `Waktu Fokus Hari Ini` (total menit fokus & jumlah sesi hari ini).
+- **Visualisasi Murni CSS:** Bar progres tersegmentasi (*stacked bar*) untuk proporsi status (`Selesai`, `Sedang Dikerjakan`, `Belum Mulai`) dan ringkasan jumlah tugas selesai vs belum selesai per kategori (`Kuliah`, `Coding`, `Harian`), responsif di Mobile (`390px`) maupun Desktop (`1280px`).
+
+### K. Fitur Kemudahan Pakai (Quality of Life)
+- **Quick-Add Bar Pintar:** Input tambah tugas cepat di atas area database yang saat difokuskan memunculkan baris chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, dan pilihan kategori) sehingga tugas lengkap dapat dibuat langsung tanpa membuka drawer atau date picker.
+- **Keyboard Shortcuts:** `N` (fokus input Quick-Add tugas baru), `F` (buka/minimalkan Mode Fokus), `1`/`2`/`3` (pindah view `List`/`Board`/`Calendar`), `?` (buka/tutup modal daftar pintasan keyboard minimalis, lengkap dengan pemicu `?` di footer sidebar). Seluruh shortcut otomatis nonaktif saat kursor berada di dalam `<input>`, `<textarea>`, atau elemen `contenteditable`.
+- **Aksi Cepat Tambahan:** Tombol `Arsipkan Semua Selesai` di toolbar List/Board (muncul jika ada tugas selesai yang belum diarsipkan, lengkap dengan Undo Toast 5 detik) dan tombol `Duplikat Tugas` di dalam Side Peek Drawer.
+- **Konsistensi Tombol `Esc`:** Menutup layer dari atas ke bawah secara berurutan (`Modal Shortcut / Command Palette -> Popover -> Mode Fokus / Side Peek Drawer -> Mobile Sidebar -> Konfirmasi Import -> blur input aktif`).
+
+### L. Responsif Mobile/Android & PWA
+- **Installable PWA:** Menggunakan `manifest.json` dan Service Worker `sw.js` dengan versi cache `daily-workspace-v2` (strategi Network-First dengan fallback cache) agar pengguna desktop dan mobile Android mendapat pembaruan otomatis dan tetap dapat menggunakan aplikasi saat offline.
 
 ---
 
@@ -72,7 +99,7 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
 1. **Tanpa Backend & Autentikasi:** Tidak ada server API, database eksternal, halaman login/register, sinkronisasi cloud, atau multi-user. Profil bersifat lokal sepenuhnya (bukan akun); foto tidak diunggah ke server mana pun dan backup dilakukan manual lewat file JSON.
 2. **Tanpa Framework & Bundler:** Dilarang menggunakan React, Vue, Tailwind CSS, Bootstrap, Vite, npm packages, atau library eksternal selain Google Fonts (`Inter` & `JetBrains Mono`).
 3. **Tanpa Full Notion Block Engine:** Dilarang membuat *rich-text WYSIWYG editor* kompleks, menu slash command (`/table`, `/embed`, `/code`), nested sub-pages tak terbatas, atau relasi antar database.
-4. **Tanpa Fitur Tambahan di Luar Permintaan:** Jangan menambahkan Pomodoro timer, chart/grafik analitik, sistem gamifikasi/XP, notifikasi browser, atau fitur ekspor PDF/CSV kecuali diminta secara eksplisit di iterasi berikutnya.
+4. **Tanpa Fitur Tambahan di Luar Permintaan:** Mode Fokus / Pomodoro timer (chime Web Audio API tanpa file audio eksternal) dan Ringkasan Statistik murni CSS pada Dashboard termasuk dalam cakupan resmi. Tetap dilarang menambahkan library chart eksternal, sistem gamifikasi/XP, notifikasi push browser/sistem, atau fitur ekspor PDF/CSV kecuali diminta secara eksplisit di iterasi berikutnya.
 5. **Tanpa Form CRUD Kasar:** Dilarang memunculkan `<select>` dan `<input type="date">` bawaan browser, kotak form input bertumpuk di setiap bagian, atau modal `window.alert()` / `window.prompt()` / `window.confirm()`.
 
 ---
@@ -89,7 +116,7 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
 ### Kualitas Kode & Skema Data
 - Gunakan semantic HTML5, skala spasi kelipatan `4px`, dan angka `font-variant-numeric: tabular-nums`.
 - Gunakan *event delegation* tanpa inline `onclick` di HTML, serta gunakan `textContent` (bukan `innerHTML`) untuk seluruh input pengguna demi mencegah XSS.
-- Keyboard shortcut `N` (tugas baru) dan `Ctrl+K` (command palette) **wajib diabaikan** (`N`) ketika fokus berada di dalam `input`, `textarea`, atau elemen `contenteditable`.
+- Keyboard shortcut `N` (Quick-Add tugas baru), `F` (Mode Fokus), `1`/`2`/`3` (view List/Board/Calendar), `?` (modal pintasan keyboard), dan `Ctrl+K` (command palette) tersedia secara global; shortcut non-kombinasi (`N`, `F`, `1`, `2`, `3`, `?`) **wajib diabaikan** ketika fokus berada di dalam `input`, `textarea`, atau elemen `contenteditable`. Urutan penutupan `Esc`: `Modal Shortcut / Command Palette -> Popover -> Mode Fokus / Side Peek Drawer -> Mobile Sidebar -> Konfirmasi Import -> blur input aktif`.
 - **Skema `localStorage` (`daily_workspace_notion_v2`):**
   ```json
   {
@@ -108,10 +135,15 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "accent": "ocean|sage|amber|terracotta|violet",
     "sortMode": "manual|due|priority|newest",
     "dueFilter": "all|today|overdue",
+    "statsCollapsed": false,
+    "focusSoundEnabled": true,
+    "focusStats": {
+      "YYYY-MM-DD": { "minutes": 0, "sessions": 0 }
+    },
     "tasks": [
       {
         "id": "string", "text": "string", "category": "Kuliah|Coding|Harian", "status": "todo|in-progress|done",
-        "dueDate": "YYYY-MM-DD|null", "isPriority": false, "createdAt": 0,
+        "dueDate": "YYYY-MM-DD|null", "isPriority": false, "archived": false, "createdAt": 0,
         "notes": "string",
         "subtasks": [ { "id": "string", "text": "string", "done": false } ]
       }
