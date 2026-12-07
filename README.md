@@ -1,6 +1,8 @@
 # Daily Workspace
 
-Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** yang ringan, bersih, dan dibangun murni dengan 3 file statis (`index.html`, `style.css`, `app.js`) tanpa framework maupun proses build.
+Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** yang ringan, bersih, responsif untuk Android/mobile maupun Desktop, dapat di-install sebagai **PWA (Progressive Web App)**, dan dibangun murni tanpa framework maupun proses build.
+
+**Live Demo:** https://adlisejati.github.io/iseng-aja/
 
 ## Fitur Utama
 
@@ -13,10 +15,12 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - **5 Aksen Warna:** `Ocean Blue`, `Sage Green`, `Warm Amber`, `Terracotta`, dan `Muted Violet`, ditambah progress bar yang otomatis berubah hijau lembut (`#2D9D78`) saat progres mencapai `100%`.
 - **Prioritas Hari Ini (Callout Block)**
   - Maksimal `3/3` prioritas utama dengan baris ghost `+ Tambah prioritas` atau sematkan (*pin*) langsung dari daftar kegiatan.
+  - Status `isPriority` otomatis dilepas saat tugas dicentang selesai atau diubah ke `Done`, disertai toast peringatan jika mencoba menyematkan melebihi kuota `3/3` dari Side Peek Drawer.
 - **Database Daftar Kegiatan (3 Tampilan)**
   - **List View:** Baris rapat dengan drag handle 6 titik untuk mengubah urutan, checkbox, edit teks inline, due date, badge status & kategori berbasis custom popover menu, serta aksi saat hover.
-  - **Board View (Kanban):** 3 kolom status (`To Do`, `In Progress`, `Done`) dengan drag-and-drop antar kolom yang otomatis memperbarui status dan progres.
-  - **Calendar View:** Grid bulanan 7 kolom (`Sen`–`Min`), navigasi bulan (`<`, `Hari Ini`, `>`), kartu tugas mini sesuai `dueDate` (mendukung drag-and-drop pindah tanggal), dan tombol `+` saat hover di tiap kotak tanggal.
+  - **Board View (Kanban):** 3 kolom status (`To Do`, `In Progress`, `Done`) dengan drag-and-drop antar kolom yang otomatis memperbarui status dan progres. Di layar mobile (`<= 768px`), kolom mendukung *horizontal swipe* (`scroll-snap-type: x mandatory`, lebar `82vw`).
+  - **Calendar View:** Grid bulanan 7 kolom (`Sen`–`Min`), navigasi bulan (`<`, `Hari Ini`, `>`), kartu tugas mini sesuai `dueDate` (mendukung drag-and-drop pindah tanggal), dan tombol `+` saat hover di tiap kotak tanggal. Di layar sempit mobile (`<= 640px`), grid 7 kolom tetap proporsional tanpa overflow dan ketuk kartu langsung membuka Side Peek Drawer.
+  - **Empty State & Reset Filter:** Menampilkan keterangan filter aktif beserta tombol `Reset Filter` di tampilan List, Board, dan Calendar saat hasil filter atau pencarian kosong.
 - **Side Peek Drawer (Detail Tugas & Sub-tasks)**
   - Tombol `Buka` saat hover pada baris List, kartu Board, dan item Calendar untuk membuka panel detail dari sisi kanan (`440px` di desktop, *full width* di mobile; tutup lewat klik backdrop atau tombol `Esc`).
   - Memuat judul tugas *inline-editable*, properti 2 kolom (`Status`, `Kategori`, `Tenggat`, toggle `Prioritas`), **Sub-tasks Checklist** (`+ Tambah sub-tugas`, centang selesai, hapus sub-tugas, progress bar mini, dan badge ringkas `x/y` di List & Board), serta **Catatan Tugas** *auto-resize* yang tersimpan otomatis per tugas.
@@ -32,10 +36,13 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
   - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
-  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` untuk memulihkan data dengan validasi struktur file sebelum menimpa data.
+  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` dengan validasi struktur file serta panel konfirmasi inline sebelum menimpa data aktif.
   - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
-  - Mencari tugas, berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat.
+  - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
+- **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` berstrategi **Network-First dengan fallback cache** agar dapat di-install ke Home Screen Android maupun Desktop dan tetap berjalan saat offline.
+  - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
 
@@ -43,13 +50,17 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 | --- | --- |
 | `N` | Membuka input inline untuk menambah tugas baru (otomatis diabaikan saat mengetik di input, textarea, atau teks yang sedang diedit) |
 | `Ctrl + K` / `Cmd + K` | Membuka atau menutup Quick Find / Command Palette |
-| `Esc` | Menutup Command Palette, menutup popover aktif, atau keluar dari input/edit inline |
+| `Esc` | Menutup layer paling atas secara berurutan (Command Palette -> Popover / Date Picker -> Side Peek Drawer -> Sidebar mobile -> Konfirmasi Import -> blur input aktif) |
 
 ## Struktur File
 
-- `index.html` — Struktur semantic HTML5 dan ikon SVG inline bergaya Lucide.
-- `style.css` — Design system Notion Dark Mode berbasis CSS Custom Properties (`:root`).
-- `app.js` — Manajemen state, event delegation, drag-and-drop, custom popover, dan persistensi `localStorage`.
+- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), dan ikon SVG inline bergaya Lucide.
+- `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, dan layout responsif desktop/mobile.
+- `app.js` — Manajemen state, event delegation, drag-and-drop, custom popover, registrasi Service Worker, dan persistensi `localStorage`.
+- `manifest.json` — Konfigurasi Web App Manifest untuk instalasi PWA di Android & Desktop.
+- `sw.js` — Service Worker ringan (Network-First + cache fallback) untuk dukungan offline.
+- `icons/` — Ikon aplikasi PWA (`icon.svg`, `icon-192.png`, `icon-512.png`).
+- `.nojekyll` — Penanda agar GitHub Pages menyajikan seluruh file statis langsung tanpa pemrosesan Jekyll.
 - `PRD.md` — Dokumen spesifikasi produk dan batasan ruang lingkup.
 
 ## Data & Privasi
@@ -64,4 +75,4 @@ Seluruh data (profil, foto, tugas, sub-tasks, catatan, tema, dan aksen warna) ha
    python -m http.server 8765
    ```
    Lalu buka `http://localhost:8765` di browser.
-3. **GitHub Pages:** Aktifkan GitHub Pages pada branch `main` (root directory `/`) tanpa konfigurasi build tambahan.
+3. **GitHub Pages:** Dapat diakses langsung di https://adlisejati.github.io/iseng-aja/ atau aktifkan GitHub Pages pada branch `main` (root directory `/`) tanpa konfigurasi build tambahan.

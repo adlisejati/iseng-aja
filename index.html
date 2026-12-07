@@ -3,8 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#191919" id="meta-theme-color">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Workspace">
   <title>Daily Tasks — Daily Workspace</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='6' fill='%23202020' stroke='%232F2F2F' stroke-width='2'/%3E%3Cpath d='M10 16.5l4 4 8-9' fill='none' stroke='%23EBEBEB' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -415,7 +422,21 @@
               <ul id="db-task-list" class="db-task-list" aria-label="Daftar kegiatan mode list"></ul>
 
               <div id="list-empty-state" class="db-empty-state" hidden>
-                Tidak ada kegiatan yang cocok.
+                <div id="list-empty-icon" class="db-empty-icon" aria-hidden="true">
+                  <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                </div>
+                <p id="list-empty-title" class="db-empty-title">Tidak ada kegiatan yang cocok</p>
+                <p id="list-empty-desc" class="db-empty-desc"></p>
+                <button type="button" id="list-reset-filter-btn" class="btn-outline db-empty-reset-btn" data-action="reset-filters" hidden>
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10"></polyline>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                  </svg>
+                  <span>Reset Filter</span>
+                </button>
               </div>
 
               <div id="list-ghost-slot" class="ghost-add-slot ghost-add-slot--list">
@@ -431,6 +452,23 @@
 
             <!-- View 2: Board (Kanban) View -->
             <div id="view-board" class="db-board-view" hidden>
+              <div id="board-empty-state" class="db-empty-state db-empty-state--board" hidden>
+                <div class="db-empty-icon" aria-hidden="true">
+                  <svg class="icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                  </svg>
+                </div>
+                <p id="board-empty-title" class="db-empty-title">Tidak ada kegiatan yang cocok</p>
+                <p id="board-empty-desc" class="db-empty-desc"></p>
+                <button type="button" class="btn-outline db-empty-reset-btn" data-action="reset-filters">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10"></polyline>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                  </svg>
+                  <span>Reset Filter</span>
+                </button>
+              </div>
+
               <div class="kanban-column" data-status="todo">
                 <div class="kanban-col-header">
                   <span class="status-pill status-pill--todo">
@@ -509,6 +547,22 @@
                     </svg>
                   </button>
                 </div>
+              </div>
+
+              <div id="calendar-empty-state" class="cal-filter-empty" hidden>
+                <div class="cal-filter-empty-left">
+                  <svg class="icon icon-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                  </svg>
+                  <span id="calendar-empty-text">Tidak ada kegiatan yang cocok dengan filter aktif.</span>
+                </div>
+                <button type="button" class="btn-outline db-empty-reset-btn" data-action="reset-filters">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10"></polyline>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                  </svg>
+                  <span>Reset Filter</span>
+                </button>
               </div>
 
               <div class="cal-grid-wrap">
@@ -868,6 +922,21 @@
               </button>
               <input type="file" id="import-file-input" accept=".json,application/json" hidden>
             </div>
+            <div id="import-confirm-box" class="import-confirm-box" role="region" aria-live="polite" hidden>
+              <div class="import-confirm-header">
+                <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="8" x2="12" y2="12"></line>
+                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <strong class="import-confirm-title">Konfirmasi Timpa Data Aktif</strong>
+              </div>
+              <p id="import-confirm-summary" class="import-confirm-summary"></p>
+              <div class="import-confirm-actions">
+                <button type="button" id="import-confirm-apply-btn" class="btn-danger-inline">Ya, Timpa Data</button>
+                <button type="button" id="import-confirm-cancel-btn" class="btn-outline">Batal</button>
+              </div>
+            </div>
           </section>
         </div>
       </main>
@@ -1038,7 +1107,7 @@
           type="text"
           id="cmd-input"
           class="cmd-input"
-          placeholder="Cari tugas, pindah halaman, atau ketik tugas baru..."
+          placeholder="Cari tugas, pindah halaman, ganti tema, atau buat tugas..."
           autocomplete="off"
         >
         <kbd class="kbd-hint mono">Esc</kbd>

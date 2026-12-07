@@ -133,6 +133,8 @@
   let activePeekTaskId = null;
   let peekNotesTimer = null;
   let peekCloseTimer = null;
+  let pendingBackupImport = null;
+  let cmdPreviousFocus = null;
 
   function normalizeSubtasks(raw) {
     if (!Array.isArray(raw)) return [];
@@ -354,9 +356,15 @@
     viewList: document.getElementById('view-list'),
     dbTaskList: document.getElementById('db-task-list'),
     listEmptyState: document.getElementById('list-empty-state'),
+    listEmptyTitle: document.getElementById('list-empty-title'),
+    listEmptyDesc: document.getElementById('list-empty-desc'),
+    listResetFilterBtn: document.getElementById('list-reset-filter-btn'),
     listGhostSlot: document.getElementById('list-ghost-slot'),
 
     viewBoard: document.getElementById('view-board'),
+    boardEmptyState: document.getElementById('board-empty-state'),
+    boardEmptyTitle: document.getElementById('board-empty-title'),
+    boardEmptyDesc: document.getElementById('board-empty-desc'),
     boardColTodo: document.getElementById('board-col-todo'),
     boardColInProgress: document.getElementById('board-col-in-progress'),
     boardColDone: document.getElementById('board-col-done'),
@@ -365,6 +373,8 @@
     boardCountDone: document.getElementById('board-count-done'),
 
     viewCalendar: document.getElementById('view-calendar'),
+    calendarEmptyState: document.getElementById('calendar-empty-state'),
+    calendarEmptyText: document.getElementById('calendar-empty-text'),
     calMonthLabel: document.getElementById('cal-month-label'),
     calPrevBtn: document.getElementById('cal-prev-btn'),
     calTodayBtn: document.getElementById('cal-today-btn'),
@@ -409,6 +419,10 @@
     exportBackupBtn: document.getElementById('export-backup-btn'),
     importBackupBtn: document.getElementById('import-backup-btn'),
     importFileInput: document.getElementById('import-file-input'),
+    importConfirmBox: document.getElementById('import-confirm-box'),
+    importConfirmSummary: document.getElementById('import-confirm-summary'),
+    importConfirmApplyBtn: document.getElementById('import-confirm-apply-btn'),
+    importConfirmCancelBtn: document.getElementById('import-confirm-cancel-btn'),
     toastRegion: document.getElementById('toast-region'),
 
     peekBackdrop: document.getElementById('peek-backdrop'),
@@ -471,7 +485,9 @@
 
       let pCount = 0;
       tasks.forEach((t) => {
-        if (t.isPriority) {
+        if (t.status === 'done') {
+          t.isPriority = false;
+        } else if (t.isPriority) {
           if (pCount < MAX_PRIORITIES) pCount += 1;
           else t.isPriority = false;
         }
@@ -561,7 +577,7 @@
   }
 
   function isMobileViewport() {
-    return window.matchMedia('(max-width: 767px)').matches;
+    return window.matchMedia('(max-width: 768px)').matches;
   }
 
   function autoResizeTextarea(el, minHeight) {
@@ -867,6 +883,10 @@
       if (task.isPriority) {
         pinBtn.title = 'Lepas dari Prioritas Hari Ini';
         pinBtn.setAttribute('aria-label', `Lepas prioritas: ${task.text}`);
+      } else if (task.status === 'done') {
+        pinBtn.disabled = true;
+        pinBtn.title = 'Tugas selesai tidak dapat dijadikan prioritas';
+        pinBtn.setAttribute('aria-label', 'Tugas selesai tidak dapat dijadikan prioritas');
       } else if (isPriorityFull) {
         pinBtn.disabled = true;
         pinBtn.title = `Prioritas penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES})`;
@@ -1064,11 +1084,46 @@
     return sortTasksList(dueFiltered);
   }
 
+  function hasActiveDatabaseFilters() {
+    return (
+      state.categoryFilter !== 'all' ||
+      state.dueFilter !== 'all' ||
+      searchQuery.trim().length > 0
+    );
+  }
+
+  function getActiveFilterDescription() {
+    const parts = [];
+    if (state.categoryFilter !== 'all') parts.push(`Kategori: ${state.categoryFilter}`);
+    if (state.dueFilter === 'today') parts.push('Tenggat: Hari Ini');
+    else if (state.dueFilter === 'overdue') parts.push('Tenggat: Terlambat');
+    if (searchQuery.trim()) parts.push(`Pencarian: "${searchQuery.trim()}"`);
+    if (parts.length === 0) return 'Belum ada kegiatan pada daftar ini.';
+    return `Filter aktif (${parts.join(', ')}) tidak menemukan tugas yang sesuai.`;
+  }
+
+  function resetDatabaseFilters() {
+    const changed =
+      state.categoryFilter !== 'all' ||
+      state.dueFilter !== 'all' ||
+      searchQuery.length > 0;
+    state.categoryFilter = 'all';
+    state.dueFilter = 'all';
+    searchQuery = '';
+    dom.dbSearchInput.value = '';
+    if (changed) saveStateSilent();
+    renderDatabase();
+  }
+
   function applyThemeAndAccent() {
     document.documentElement.dataset.theme = state.theme;
     document.documentElement.dataset.accent = state.accent;
     const foundTheme = THEMES.find((t) => t.key === state.theme);
     dom.themeSwitcherLabel.textContent = foundTheme ? foundTheme.label : 'Warm Dark';
+    const metaTheme = document.getElementById('meta-theme-color');
+    if (metaTheme && foundTheme) {
+      metaTheme.setAttribute('content', foundTheme.bg);
+    }
   }
 
   function setTheme(themeKey) {
@@ -1248,6 +1303,11 @@
     const filtered = getFilteredTasks();
     const isPriorityFull = getPriorityCount() >= MAX_PRIORITIES;
     const disableDrag = state.sortMode !== 'manual';
+    const filtersActive = hasActiveDatabaseFilters();
+    const isEmpty = filtered.length === 0;
+    const filterDesc = filtersActive
+      ? getActiveFilterDescription()
+      : 'Klik tombol New atau tekan N untuk menambahkan tugas pertama.';
 
     // Render List View
     dom.dbTaskList.classList.toggle('is-sorted', disableDrag);
@@ -1255,7 +1315,14 @@
     filtered.forEach((task) => {
       dom.dbTaskList.appendChild(createListRow(task, isPriorityFull, { disableDrag }));
     });
-    dom.listEmptyState.hidden = filtered.length > 0;
+    dom.listEmptyState.hidden = !isEmpty;
+    if (isEmpty) {
+      dom.listEmptyTitle.textContent = filtersActive
+        ? 'Tidak ada kegiatan yang cocok'
+        : 'Belum ada kegiatan';
+      dom.listEmptyDesc.textContent = filterDesc;
+      dom.listResetFilterBtn.hidden = !filtersActive;
+    }
 
     // Render Board View
     const groups = {
@@ -1263,6 +1330,13 @@
       'in-progress': filtered.filter((t) => t.status === 'in-progress'),
       done: filtered.filter((t) => t.status === 'done'),
     };
+
+    dom.viewBoard.classList.toggle('is-filter-empty', isEmpty && filtersActive);
+    dom.boardEmptyState.hidden = !(isEmpty && filtersActive);
+    if (isEmpty && filtersActive) {
+      dom.boardEmptyTitle.textContent = 'Tidak ada kegiatan yang cocok';
+      dom.boardEmptyDesc.textContent = filterDesc;
+    }
 
     dom.boardCountTodo.textContent = String(groups.todo.length);
     dom.boardCountInProgress.textContent = String(groups['in-progress'].length);
@@ -1278,6 +1352,10 @@
     groups.done.forEach((t) => dom.boardColDone.appendChild(createKanbanCard(t, isPriorityFull)));
 
     // Render Calendar View
+    dom.calendarEmptyState.hidden = !(isEmpty && filtersActive);
+    if (isEmpty && filtersActive) {
+      dom.calendarEmptyText.textContent = filterDesc;
+    }
     renderCalendarView(filtered);
   }
 
@@ -1382,6 +1460,7 @@
         finish(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         finish(false);
       }
     });
@@ -1597,7 +1676,7 @@
     toast.className = `toast toast--${type}`;
     toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
-    if (type === 'error') toast.appendChild(iconAlertCircle(16));
+    if (type === 'error' || type === 'warning') toast.appendChild(iconAlertCircle(16));
     else if (type === 'info') toast.appendChild(iconRotateCcw(16));
     else toast.appendChild(iconCheckCircle(16));
 
@@ -1726,6 +1805,7 @@
         commit(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         cancel();
       }
     });
@@ -1784,6 +1864,7 @@
         finish(true);
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         finish(false);
       }
     });
@@ -1801,12 +1882,13 @@
     const trimmed = text.trim();
     if (!trimmed) return null;
 
-    const canPin = isPriority && getPriorityCount() < MAX_PRIORITIES;
+    const validStatus = STATUSES.some((s) => s.key === status) ? status : 'todo';
+    const canPin = isPriority && validStatus !== 'done' && getPriorityCount() < MAX_PRIORITIES;
     const newTask = {
       id: generateId(),
       text: trimmed,
       category: CATEGORIES.includes(category) ? category : 'Harian',
-      status: STATUSES.some((s) => s.key === status) ? status : 'todo',
+      status: validStatus,
       dueDate: isValidYMD(dueDate) ? dueDate : null,
       isPriority: canPin,
       createdAt: Date.now(),
@@ -1824,7 +1906,11 @@
     const task = state.tasks.find((t) => t.id === taskId);
     if (!task) return;
 
-    task.status = task.status === 'done' ? 'todo' : 'done';
+    const nextStatus = task.status === 'done' ? 'todo' : 'done';
+    task.status = nextStatus;
+    if (nextStatus === 'done' && task.isPriority) {
+      task.isPriority = false;
+    }
     saveState();
     renderAll();
   }
@@ -1834,6 +1920,9 @@
     if (!task || task.status === nextStatus) return;
 
     task.status = nextStatus;
+    if (nextStatus === 'done' && task.isPriority) {
+      task.isPriority = false;
+    }
     saveState();
     renderAll();
   }
@@ -1868,10 +1957,24 @@
     renderAll();
   }
 
-  function toggleTaskPin(taskId) {
+  function toggleTaskPin(taskId, { notifyOnLimit = false } = {}) {
     const task = state.tasks.find((t) => t.id === taskId);
     if (!task) return;
-    if (!task.isPriority && getPriorityCount() >= MAX_PRIORITIES) return;
+    if (!task.isPriority && task.status === 'done') {
+      if (notifyOnLimit) {
+        showToast('Tugas yang sudah selesai tidak dapat dijadikan Prioritas Hari Ini.', 'warning');
+      }
+      return;
+    }
+    if (!task.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+      if (notifyOnLimit) {
+        showToast(
+          `Kuota Prioritas Hari Ini penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES}). Lepas salah satu prioritas terlebih dahulu.`,
+          'warning'
+        );
+      }
+      return;
+    }
 
     task.isPriority = !task.isPriority;
     saveState();
@@ -1904,7 +2007,7 @@
           ...snapshot,
           subtasks: snapshot.subtasks.map((s) => ({ ...s })),
         };
-        if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+        if (restored.status === 'done' || (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES)) {
           restored.isPriority = false;
         }
         state.tasks.splice(Math.min(idx, state.tasks.length), 0, restored);
@@ -1948,7 +2051,7 @@
             ...task,
             subtasks: task.subtasks.map((s) => ({ ...s })),
           };
-          if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+          if (restored.status === 'done' || (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES)) {
             restored.isPriority = false;
           }
           state.tasks.splice(Math.min(index, state.tasks.length), 0, restored);
@@ -1976,6 +2079,10 @@
 
   function setPage(page) {
     if (!['tasks', 'notes', 'archive', 'profile'].includes(page)) return;
+    if (page !== 'profile') {
+      cancelPendingBackupImport(false);
+    }
+    closePeekDrawer();
     state.activePage = page;
     closeMobileSidebar();
     saveStateSilent();
@@ -2112,10 +2219,18 @@
     // Priority toggle
     const pCount = getPriorityCount();
     const isPriorityFull = pCount >= MAX_PRIORITIES;
+    const isBlocked = !task.isPriority && (isPriorityFull || task.status === 'done');
+    dom.peekPriorityToggle.disabled = false;
     dom.peekPriorityToggle.setAttribute('aria-checked', String(task.isPriority));
-    dom.peekPriorityToggle.disabled = !task.isPriority && isPriorityFull;
-    dom.peekPriorityNote.textContent =
-      !task.isPriority && isPriorityFull ? `Kuota penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES})` : `${pCount}/${MAX_PRIORITIES}`;
+    dom.peekPriorityToggle.setAttribute('aria-disabled', String(isBlocked));
+    dom.peekPriorityToggle.classList.toggle('is-quota-full', isBlocked);
+    if (task.status === 'done') {
+      dom.peekPriorityNote.textContent = 'Tugas selesai';
+    } else if (!task.isPriority && isPriorityFull) {
+      dom.peekPriorityNote.textContent = `Kuota penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES})`;
+    } else {
+      dom.peekPriorityNote.textContent = `${pCount}/${MAX_PRIORITIES}`;
+    }
 
     // Sub-tasks
     const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
@@ -2244,30 +2359,68 @@
   // =========================================
   // Custom Notion Floating Popover
   // =========================================
-  function closePopover() {
+  function closePopover(restoreFocus = false) {
+    const trigger = activePopover ? activePopover.triggerEl : null;
     dom.popover.hidden = true;
     dom.popover.classList.remove('notion-popover--datepicker');
+    dom.popover.style.maxHeight = '';
+    dom.popover.style.overflowY = '';
+    dom.popover.style.visibility = '';
     dom.popover.replaceChildren();
     activePopover = null;
+    if (restoreFocus && trigger && trigger.isConnected) {
+      trigger.focus();
+    }
   }
 
   function positionPopover(triggerEl) {
-    const rect = triggerEl.getBoundingClientRect();
+    if (!triggerEl || !triggerEl.isConnected) {
+      closePopover();
+      return;
+    }
+
+    const pad = 12;
+    const docW = document.documentElement.clientWidth || window.innerWidth;
+    const docH = document.documentElement.clientHeight || window.innerHeight;
+    const vv = window.visualViewport;
+    const vw = vv ? Math.min(docW, vv.width) : docW;
+    const vh = vv ? Math.min(docH, vv.height) : docH;
+
+    dom.popover.style.top = '0px';
+    dom.popover.style.left = '0px';
+    dom.popover.style.maxHeight = '';
+    dom.popover.style.overflowY = '';
+    dom.popover.style.visibility = 'hidden';
     dom.popover.hidden = false;
 
-    const popRect = dom.popover.getBoundingClientRect();
-    let top = rect.bottom + 6;
-    let left = rect.left;
+    const rect = triggerEl.getBoundingClientRect();
+    let popRect = dom.popover.getBoundingClientRect();
 
-    if (top + popRect.height > window.innerHeight - 12) {
-      top = Math.max(12, rect.top - popRect.height - 6);
+    if (popRect.height > vh - pad * 2) {
+      dom.popover.style.maxHeight = `${Math.max(160, vh - pad * 2)}px`;
+      dom.popover.style.overflowY = 'auto';
+      popRect = dom.popover.getBoundingClientRect();
     }
-    if (left + popRect.width > window.innerWidth - 12) {
-      left = Math.max(12, rect.right - popRect.width);
+
+    let left = rect.left;
+    if (left + popRect.width > vw - pad) {
+      left = rect.right - popRect.width;
     }
+    left = Math.max(pad, Math.min(left, vw - pad - popRect.width));
+
+    let top = rect.bottom + 6;
+    const spaceBelow = vh - rect.bottom - 6 - pad;
+    const spaceAbove = rect.top - 6 - pad;
+    if (top + popRect.height > vh - pad) {
+      if (spaceAbove >= popRect.height || spaceAbove > spaceBelow) {
+        top = rect.top - popRect.height - 6;
+      }
+    }
+    top = Math.max(pad, Math.min(top, vh - pad - popRect.height));
 
     dom.popover.style.top = `${Math.round(top)}px`;
     dom.popover.style.left = `${Math.round(left)}px`;
+    dom.popover.style.visibility = '';
   }
 
   function openPopover({ type, triggerEl, taskId = null }) {
@@ -2643,6 +2796,7 @@
             pickerYear -= 1;
           }
           renderPickerContents();
+          positionPopover(triggerEl);
         });
 
         const nextBtn = document.createElement('button');
@@ -2659,6 +2813,7 @@
             pickerYear += 1;
           }
           renderPickerContents();
+          positionPopover(triggerEl);
         });
 
         nav.appendChild(prevBtn);
@@ -2753,6 +2908,7 @@
   // =========================================
   function openCommandPalette() {
     closePopover();
+    cmdPreviousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dom.cmdOverlay.hidden = false;
     dom.cmdInput.value = '';
     cmdSelectedIndex = 0;
@@ -2760,17 +2916,32 @@
     window.requestAnimationFrame(() => dom.cmdInput.focus());
   }
 
-  function closeCommandPalette() {
+  function closeCommandPalette(restoreFocus = false) {
     dom.cmdOverlay.hidden = true;
     cmdItems = [];
+    if (restoreFocus && cmdPreviousFocus && cmdPreviousFocus.isConnected) {
+      cmdPreviousFocus.focus();
+    }
+    cmdPreviousFocus = null;
   }
 
   function jumpToTask(taskId) {
+    closePeekDrawer();
+    const targetTask = state.tasks.find((t) => t.id === taskId);
     state.activePage = 'tasks';
     state.categoryFilter = 'all';
     state.dueFilter = 'all';
     searchQuery = '';
     dom.dbSearchInput.value = '';
+    if (state.activeView === 'calendar') {
+      if (targetTask && isValidYMD(targetTask.dueDate)) {
+        const dt = parseYMD(targetTask.dueDate);
+        calendarViewYear = dt.getFullYear();
+        calendarViewMonth = dt.getMonth();
+      } else {
+        state.activeView = 'list';
+      }
+    }
     saveStateSilent();
     renderAll();
 
@@ -2800,17 +2971,21 @@
         meta: 'To Do',
         icon: 'plus',
         run: () => {
+          closePeekDrawer();
           state.activePage = 'tasks';
           addTask({ text: trimmed, category: 'Harian', status: 'todo', isPriority: false });
         },
       });
     }
 
-    // 2. Matching tasks
-    const matchedTasks = state.tasks.filter(
-      (t) => !q || t.text.toLowerCase().includes(q) || t.category.toLowerCase().includes(q)
-    );
-    matchedTasks.slice(0, 6).forEach((task) => {
+    // 2. Matching tasks (title, category, notes, or subtasks)
+    const matchedTasks = state.tasks.filter((t) => {
+      if (!q) return true;
+      if (t.text.toLowerCase().includes(q) || t.category.toLowerCase().includes(q)) return true;
+      if (typeof t.notes === 'string' && t.notes.toLowerCase().includes(q)) return true;
+      return Array.isArray(t.subtasks) && t.subtasks.some((s) => s.text.toLowerCase().includes(q));
+    });
+    matchedTasks.slice(0, 8).forEach((task) => {
       list.push({
         group: 'Tugas',
         title: task.text,
@@ -2820,10 +2995,10 @@
       });
     });
 
-    // 3. Navigation & View commands
+    // 3. Pages, Themes & View commands
     const staticActions = [
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Halaman',
         title: `Buka halaman ${state.pageTitle}`,
         keywords: 'daily tasks halaman tugas',
         meta: 'Halaman',
@@ -2831,7 +3006,7 @@
         run: () => setPage('tasks'),
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Halaman',
         title: `Buka halaman ${state.notesTitle}`,
         keywords: 'catatan kilat notes dokumen',
         meta: 'Halaman',
@@ -2839,7 +3014,7 @@
         run: () => setPage('notes'),
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Halaman',
         title: 'Buka halaman Arsip Selesai',
         keywords: 'arsip selesai done archive',
         meta: 'Halaman',
@@ -2847,53 +3022,65 @@
         run: () => setPage('archive'),
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Halaman',
         title: 'Buka halaman Profil',
         keywords: 'profil profile pengguna backup export import',
         meta: 'Halaman',
         icon: 'file',
         run: () => setPage('profile'),
       },
+      ...THEMES.map((t) => ({
+        group: 'Tema',
+        title: `Tema: ${t.label}`,
+        keywords: `tema theme dark light gelap terang slate ${t.label.toLowerCase()}`,
+        meta: state.theme === t.key ? 'Aktif' : 'Ganti Tema',
+        icon: 'theme',
+        themeSwatch: t,
+        run: () => setTheme(t.key),
+      })),
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Tampilan',
         title: 'Ubah ke tampilan List',
-        keywords: 'list view daftar',
+        keywords: 'list view daftar tampilan',
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closePeekDrawer();
           state.activePage = 'tasks';
           setView('list');
           renderPageRouting();
         },
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Tampilan',
         title: 'Ubah ke tampilan Board (Kanban)',
-        keywords: 'board kanban kolom',
+        keywords: 'board kanban kolom tampilan',
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closePeekDrawer();
           state.activePage = 'tasks';
           setView('board');
           renderPageRouting();
         },
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Tampilan',
         title: 'Ubah ke tampilan Calendar',
-        keywords: 'calendar kalender bulanan tanggal',
+        keywords: 'calendar kalender bulanan tanggal tampilan',
         meta: 'View',
         icon: 'layout',
         run: () => {
+          closePeekDrawer();
           state.activePage = 'tasks';
           setView('calendar');
           renderPageRouting();
         },
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Tampilan',
         title: state.coverVisible ? 'Sembunyikan Cover Banner' : 'Tampilkan Cover Banner',
-        keywords: 'cover banner header',
+        keywords: 'cover banner header tampilan',
         meta: 'Toggle',
         icon: 'layout',
         run: () => {
@@ -2903,9 +3090,9 @@
         },
       },
       {
-        group: 'Navigasi & Tampilan',
+        group: 'Tampilan',
         title: state.fullWidth ? 'Matikan Mode Full Width' : 'Aktifkan Mode Full Width',
-        keywords: 'full width lebar penuh',
+        keywords: 'full width lebar penuh tampilan',
         meta: 'Toggle',
         icon: 'layout',
         run: () => {
@@ -2914,14 +3101,6 @@
           renderShellPreferences();
         },
       },
-      ...THEMES.map((t) => ({
-        group: 'Navigasi & Tampilan',
-        title: `Tema: ${t.label}`,
-        keywords: `tema theme ${t.label.toLowerCase()}`,
-        meta: state.theme === t.key ? 'Aktif' : 'Tema',
-        icon: 'layout',
-        run: () => setTheme(t.key),
-      })),
     ];
 
     staticActions.forEach((act) => {
@@ -2968,9 +3147,19 @@
 
       const left = document.createElement('span');
       left.className = 'cmd-item-left';
-      if (item.icon === 'plus') left.appendChild(iconPlus(14));
-      else if (item.icon === 'layout') left.appendChild(iconLayout(14));
-      else left.appendChild(iconFile(14));
+      if (item.themeSwatch) {
+        const swatch = document.createElement('span');
+        swatch.className = 'theme-swatch';
+        swatch.style.backgroundColor = item.themeSwatch.bg;
+        swatch.style.setProperty('--swatch-side', item.themeSwatch.side);
+        left.appendChild(swatch);
+      } else if (item.icon === 'plus') {
+        left.appendChild(iconPlus(14));
+      } else if (item.icon === 'layout') {
+        left.appendChild(iconLayout(14));
+      } else {
+        left.appendChild(iconFile(14));
+      }
 
       const title = document.createElement('span');
       title.className = 'cmd-item-title';
@@ -3092,6 +3281,7 @@
         el.blur();
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         el.textContent = state[stateKey];
         el.blur();
       }
@@ -3416,56 +3606,98 @@
     return { payload };
   }
 
-  function importBackupFile(file) {
+  function cancelPendingBackupImport(notify = false) {
+    pendingBackupImport = null;
+    if (dom.importConfirmBox) {
+      dom.importConfirmBox.hidden = true;
+    }
+    if (dom.importConfirmSummary) {
+      dom.importConfirmSummary.textContent = '';
+    }
+    if (notify) {
+      showToast('Impor backup dibatalkan.', 'info');
+    }
+  }
+
+  function applyPendingBackupImport() {
+    if (!pendingBackupImport || !pendingBackupImport.payload) return;
+    const payload = pendingBackupImport.payload;
+    const previousRaw = localStorage.getItem(STORAGE_KEY);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      showToast('Penyimpanan browser penuh. Import dibatalkan.', 'error');
+      return;
+    }
+
+    cancelPendingBackupImport(false);
+    loadState();
+    state.activePage = 'profile';
+    if (!saveStateSilent() && previousRaw !== null) {
+      localStorage.setItem(STORAGE_KEY, previousRaw);
+    }
+
+    searchQuery = '';
+    dom.dbSearchInput.value = '';
+    const focus = parseYMD(state.focusDate);
+    calendarViewYear = focus.getFullYear();
+    calendarViewMonth = focus.getMonth();
+    closePopover();
+    closePeekDrawer();
+    renderAll();
+    flashSaveIndicator();
+    backupGeneration += 1;
+    clearAllToasts();
+    showToast(`Backup diimpor: ${state.tasks.length} tugas dipulihkan.`);
+  }
+
+  function stageBackupImportFile(file) {
     if (!file) return;
     if (file.size > MAX_BACKUP_BYTES) {
+      cancelPendingBackupImport(false);
       showToast('File backup terlalu besar (maksimal 8 MB).', 'error');
       return;
     }
 
     const reader = new FileReader();
-    reader.onerror = () => showToast('Gagal membaca file backup.', 'error');
+    reader.onerror = () => {
+      cancelPendingBackupImport(false);
+      showToast('Gagal membaca file backup.', 'error');
+    };
     reader.onload = () => {
       let parsed;
       try {
         parsed = JSON.parse(String(reader.result));
       } catch {
+        cancelPendingBackupImport(false);
         showToast('File bukan JSON yang valid.', 'error');
         return;
       }
 
       const result = extractBackupPayload(parsed);
       if (result.error) {
+        cancelPendingBackupImport(false);
         showToast(`Import dibatalkan. ${result.error}`, 'error');
         return;
       }
 
-      const previousRaw = localStorage.getItem(STORAGE_KEY);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(result.payload));
-      } catch {
-        showToast('Penyimpanan browser penuh. Import dibatalkan.', 'error');
-        return;
-      }
+      const fileName = file.name || 'backup.json';
+      const taskCount = result.payload.tasks.length;
+      const doneCount = result.payload.tasks.filter((t) => t.status === 'done').length;
+      pendingBackupImport = {
+        payload: result.payload,
+        fileName,
+        taskCount,
+        doneCount,
+      };
 
-      loadState();
-      state.activePage = 'profile';
-      if (!saveStateSilent() && previousRaw !== null) {
-        localStorage.setItem(STORAGE_KEY, previousRaw);
-      }
-
-      searchQuery = '';
-      dom.dbSearchInput.value = '';
-      const focus = parseYMD(state.focusDate);
-      calendarViewYear = focus.getFullYear();
-      calendarViewMonth = focus.getMonth();
-      closePopover();
-      closePeekDrawer();
-      renderAll();
-      flashSaveIndicator();
-      backupGeneration += 1;
-      clearAllToasts();
-      showToast(`Backup diimpor: ${state.tasks.length} tugas dipulihkan.`);
+      dom.importConfirmSummary.textContent =
+        `File "${fileName}" berisi ${taskCount} tugas (${doneCount} selesai). Mengimpor akan menimpa seluruh ${state.tasks.length} tugas, catatan, dan preferensi yang aktif saat ini.`;
+      dom.importConfirmBox.hidden = false;
+      window.requestAnimationFrame(() => {
+        dom.importConfirmBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        dom.importConfirmCancelBtn.focus();
+      });
     };
     reader.readAsText(file);
   }
@@ -3480,6 +3712,7 @@
         el.blur();
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         el.textContent = state.profile[key];
         el.blur();
       }
@@ -3558,6 +3791,8 @@
         e.preventDefault();
         input.blur();
       } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         input.value = input.dataset.profileLink
           ? state.profile.links[input.dataset.profileLink]
           : state.profile[input.dataset.profileField];
@@ -3570,8 +3805,10 @@
     dom.importFileInput.addEventListener('change', () => {
       const file = dom.importFileInput.files && dom.importFileInput.files[0];
       dom.importFileInput.value = '';
-      if (file) importBackupFile(file);
+      if (file) stageBackupImportFile(file);
     });
+    dom.importConfirmApplyBtn.addEventListener('click', applyPendingBackupImport);
+    dom.importConfirmCancelBtn.addEventListener('click', () => cancelPendingBackupImport(true));
   }
 
   function bindPeekEvents() {
@@ -3636,7 +3873,7 @@
 
     dom.peekPriorityToggle.addEventListener('click', () => {
       if (!activePeekTaskId) return;
-      toggleTaskPin(activePeekTaskId);
+      toggleTaskPin(activePeekTaskId, { notifyOnLimit: true });
     });
 
     dom.peekSubtaskList.addEventListener('click', (e) => {
@@ -3835,6 +4072,8 @@
 
     dom.dbSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         if (dom.dbSearchInput.value) {
           searchQuery = '';
           dom.dbSearchInput.value = '';
@@ -3842,6 +4081,12 @@
         } else {
           dom.dbSearchInput.blur();
         }
+      }
+    });
+
+    dom.pageTasks.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="reset-filters"]')) {
+        resetDatabaseFilters();
       }
     });
 
@@ -3888,6 +4133,14 @@
         openCalendarInlineCreator(cell, addBtn.dataset.addDate);
         return;
       }
+      if (window.matchMedia('(max-width: 640px)').matches) {
+        const card = e.target.closest('.cal-task-card');
+        if (card && card.dataset.id && !e.target.closest('.inline-edit-input')) {
+          closePopover();
+          openPeekDrawer(card.dataset.id);
+          return;
+        }
+      }
       handleTaskContainerClick(e);
     });
 
@@ -3932,7 +4185,8 @@
         executeCommandItem(cmdSelectedIndex);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        closeCommandPalette();
+        e.stopPropagation();
+        closeCommandPalette(true);
       }
     });
 
@@ -3960,37 +4214,74 @@
     });
 
     window.addEventListener('resize', () => {
-      closePopover();
+      if (!dom.popover.hidden && activePopover && activePopover.triggerEl) {
+        positionPopover(activePopover.triggerEl);
+      }
       if (!isMobileViewport()) {
         closeMobileSidebar();
       }
     });
 
+    function handleActivePopoverScroll() {
+      if (dom.popover.hidden || !activePopover || !activePopover.triggerEl) return;
+      const trigger = activePopover.triggerEl;
+      if (!trigger.isConnected) {
+        closePopover();
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const vh = document.documentElement.clientHeight || window.innerHeight;
+      if (rect.bottom < 0 || rect.top > vh) {
+        closePopover();
+        return;
+      }
+      positionPopover(trigger);
+    }
+
+    window.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
+    const peekBodyEl = dom.peekDrawer.querySelector('.peek-body');
+    if (peekBodyEl) {
+      peekBodyEl.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
+    }
+
     // Global Keyboard Shortcuts (Ctrl+K, N, Esc)
     document.addEventListener('keydown', (e) => {
       // Ctrl+K / Cmd+K -> Quick Find / Command Palette
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (dom.cmdOverlay.hidden) {
           openCommandPalette();
         } else {
-          closeCommandPalette();
+          closeCommandPalette(true);
         }
         return;
       }
 
-      // Esc -> close command palette, popover, side peek drawer, or blur active input
+      // Esc -> strict top-to-bottom layer dismissal
       if (e.key === 'Escape') {
         if (!dom.cmdOverlay.hidden) {
-          closeCommandPalette();
+          e.preventDefault();
+          closeCommandPalette(true);
           return;
         }
         if (!dom.popover.hidden) {
-          closePopover();
+          e.preventDefault();
+          closePopover(true);
           return;
         }
         if (activePeekTaskId) {
+          e.preventDefault();
           closePeekDrawer();
+          return;
+        }
+        if (dom.appShell.classList.contains('is-mobile-sidebar-open')) {
+          e.preventDefault();
+          closeMobileSidebar();
+          return;
+        }
+        if (pendingBackupImport !== null) {
+          e.preventDefault();
+          cancelPendingBackupImport(false);
           return;
         }
         const active = document.activeElement;
@@ -4028,6 +4319,30 @@
   }
 
   // =========================================
+  // PWA Service Worker Registration
+  // =========================================
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const isSecureOrigin =
+      window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    if (!isSecureOrigin) return;
+
+    const register = () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+        // Ignore registration errors in restricted preview contexts
+      });
+    };
+
+    if (document.readyState === 'complete') {
+      register();
+    } else {
+      window.addEventListener('load', register, { once: true });
+    }
+  }
+
+  // =========================================
   // Initialization
   // =========================================
   function init() {
@@ -4037,6 +4352,7 @@
     calendarViewMonth = initialFocus.getMonth();
     renderAll();
     bindEvents();
+    registerServiceWorker();
   }
 
   init();
