@@ -6,14 +6,23 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 - **Notion App Shell**
   - Sidebar kiri (`240px`, dapat di-collapse/expand) berisi blok profil mini di kiri atas, pemicu pencarian cepat, navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`, `Profil`), dan ringkasan progres mini.
-  - Sticky topbar (`44px`) dengan breadcrumb halaman aktif, indikator auto-save (`Menyimpan...` / `Tersimpan`), serta toggle `Cover` dan `Full Width`.
-  - Cover banner gelap minimalis (3 preset matte) yang dapat diganti saat hover, judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
+  - Sticky topbar (`44px`) dengan breadcrumb halaman aktif, indikator auto-save (`Menyimpan...` / `Tersimpan`), serta Theme Switcher dan toggle `Cover` dan `Full Width`.
+  - Cover banner minimalis dengan **5 preset matte editorial** (`Graphite Grid`, `Slate Mist`, `Sage Dots`, `Terracotta Dune`, `Amber Linen`) yang dapat diganti saat hover, judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
+- **Sistem Tema & Aksen Warna**
+  - **3 Tema:** `Warm Dark`, `Midnight Slate`, dan `Warm Light` yang dapat diganti cepat dari Topbar maupun bagian `Tampilan` di halaman Profil dan tersimpan di `localStorage`.
+  - **5 Aksen Warna:** `Ocean Blue`, `Sage Green`, `Warm Amber`, `Terracotta`, dan `Muted Violet`, ditambah progress bar yang otomatis berubah hijau lembut (`#2D9D78`) saat progres mencapai `100%`.
 - **Prioritas Hari Ini (Callout Block)**
   - Maksimal `3/3` prioritas utama dengan baris ghost `+ Tambah prioritas` atau sematkan (*pin*) langsung dari daftar kegiatan.
 - **Database Daftar Kegiatan (3 Tampilan)**
   - **List View:** Baris rapat dengan drag handle 6 titik untuk mengubah urutan, checkbox, edit teks inline, due date, badge status & kategori berbasis custom popover menu, serta aksi saat hover.
   - **Board View (Kanban):** 3 kolom status (`To Do`, `In Progress`, `Done`) dengan drag-and-drop antar kolom yang otomatis memperbarui status dan progres.
   - **Calendar View:** Grid bulanan 7 kolom (`Sen`–`Min`), navigasi bulan (`<`, `Hari Ini`, `>`), kartu tugas mini sesuai `dueDate` (mendukung drag-and-drop pindah tanggal), dan tombol `+` saat hover di tiap kotak tanggal.
+- **Side Peek Drawer (Detail Tugas & Sub-tasks)**
+  - Tombol `Buka` saat hover pada baris List, kartu Board, dan item Calendar untuk membuka panel detail dari sisi kanan (`440px` di desktop, *full width* di mobile; tutup lewat klik backdrop atau tombol `Esc`).
+  - Memuat judul tugas *inline-editable*, properti 2 kolom (`Status`, `Kategori`, `Tenggat`, toggle `Prioritas`), **Sub-tasks Checklist** (`+ Tambah sub-tugas`, centang selesai, hapus sub-tugas, progress bar mini, dan badge ringkas `x/y` di List & Board), serta **Catatan Tugas** *auto-resize* yang tersimpan otomatis per tugas.
+- **Smart Sorting & Filter Tenggat**
+  - Popover `Urutkan` di toolbar database (`Manual (Default)`, `Tenggat Terdekat`, `Prioritas Dulu`, `Terbaru`).
+  - Chip filter cepat tenggat (`Semua`, `Hari Ini`, `Terlambat`) beserta indikator jumlah tugas terlambat berwarna merah redup yang dapat diklik untuk langsung memfilter tugas terlambat.
 - **Custom Date Picker & Due Date**
   - Popover kalender kustom bergaya Notion tanpa `<input type="date">` bawaan browser, navigasi bulan berbahasa Indonesia, pintasan cepat (`Hari Ini`, `Besok`, `Hapus Tanggal`), dan penanda overdue merah redup (`#E06C75`).
 - **Catatan Kilat & Arsip Selesai**
@@ -23,7 +32,7 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
   - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
-  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state dan `Import Backup (.json)` untuk memulihkan data dengan validasi struktur file sebelum menimpa data.
+  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` untuk memulihkan data dengan validasi struktur file sebelum menimpa data.
   - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas, berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat.
@@ -45,7 +54,7 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 ## Data & Privasi
 
-Seluruh data (profil, foto, tugas, catatan) hanya disimpan di `localStorage` browser Anda pada key `daily_workspace_notion_v2`. Tidak ada server maupun akun; gunakan fitur Export Backup di halaman `Profil` untuk memindahkan atau mengamankan data.
+Seluruh data (profil, foto, tugas, sub-tasks, catatan, tema, dan aksen warna) hanya disimpan di `localStorage` browser Anda pada key `daily_workspace_notion_v2`. Tidak ada server maupun akun; gunakan fitur Export Backup di halaman `Profil` untuk memindahkan atau mengamankan data.
 
 ## Cara Menjalankan
 

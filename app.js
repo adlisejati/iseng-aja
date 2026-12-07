@@ -13,10 +13,32 @@
   ];
   const DAY_STATUSES = ['Fokus', 'Santai', 'Padat', 'Selesai'];
   const COVER_PRESETS = [
-    { id: 1, label: 'Charcoal Grid', swatch: '#242424' },
-    { id: 2, label: 'Matte Slate', swatch: '#232931' },
-    { id: 3, label: 'Warm Espresso', swatch: '#292420' },
+    { id: 1, label: 'Graphite Grid', swatch: '#282828' },
+    { id: 2, label: 'Slate Mist', swatch: '#2C3747' },
+    { id: 3, label: 'Sage Dots', swatch: '#23362F' },
+    { id: 4, label: 'Terracotta Dune', swatch: '#3B2A25' },
+    { id: 5, label: 'Amber Linen', swatch: '#382F22' },
   ];
+  const THEMES = [
+    { key: 'warm-dark', label: 'Warm Dark', bg: '#191919', side: '#202020' },
+    { key: 'midnight-slate', label: 'Midnight Slate', bg: '#12151C', side: '#181C25' },
+    { key: 'warm-light', label: 'Warm Light', bg: '#FFFFFF', side: '#F7F6F3' },
+  ];
+  const ACCENTS = [
+    { key: 'ocean', label: 'Ocean Blue', hex: '#2383E2' },
+    { key: 'sage', label: 'Sage Green', hex: '#2D9D78' },
+    { key: 'amber', label: 'Warm Amber', hex: '#D97706' },
+    { key: 'terracotta', label: 'Terracotta', hex: '#D95D5D' },
+    { key: 'violet', label: 'Muted Violet', hex: '#8B6CE8' },
+  ];
+  const SORT_MODES = [
+    { key: 'manual', label: 'Manual (Default)' },
+    { key: 'due', label: 'Tenggat Terdekat' },
+    { key: 'priority', label: 'Prioritas Dulu' },
+    { key: 'newest', label: 'Terbaru' },
+  ];
+  const DUE_FILTERS = ['all', 'today', 'overdue'];
+  const MAX_SUBTASKS = 100;
   const MONTHS_FULL_ID = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
@@ -108,6 +130,25 @@
   let calendarViewYear = new Date().getFullYear();
   let calendarViewMonth = new Date().getMonth();
   let backupGeneration = 0;
+  let activePeekTaskId = null;
+  let peekNotesTimer = null;
+  let peekCloseTimer = null;
+
+  function normalizeSubtasks(raw) {
+    if (!Array.isArray(raw)) return [];
+    const result = [];
+    raw.forEach((item) => {
+      if (!item || typeof item !== 'object' || typeof item.text !== 'string') return;
+      const text = item.text.trim().slice(0, 180);
+      if (!text) return;
+      result.push({
+        id: typeof item.id === 'string' && item.id ? item.id : generateId(),
+        text,
+        done: Boolean(item.done),
+      });
+    });
+    return result.slice(0, MAX_SUBTASKS);
+  }
 
   // =========================================
   // Local Date Helpers (Zero UTC Shift)
@@ -196,6 +237,10 @@
       fullWidth: false,
       sidebarCollapsed: false,
       dayStatus: 'Fokus',
+      theme: 'warm-dark',
+      accent: 'ocean',
+      sortMode: 'manual',
+      dueFilter: 'all',
       profile: createDefaultProfile(),
       tasks: [
         {
@@ -206,6 +251,12 @@
           dueDate: today,
           isPriority: true,
           createdAt: now - 3600000 * 3,
+          notes: 'Fokus pada kompleksitas waktu dan implementasi adjacency list.',
+          subtasks: [
+            { id: 'sub-1', text: 'Ringkas materi Binary Search Tree', done: true },
+            { id: 'sub-2', text: 'Kerjakan 3 soal BFS & DFS', done: false },
+            { id: 'sub-3', text: 'Cek ulang catatan kompleksitas Big-O', done: false },
+          ],
         },
         {
           id: 'starter-2',
@@ -215,6 +266,8 @@
           dueDate: tomorrow,
           isPriority: false,
           createdAt: now - 3600000 * 2,
+          notes: '',
+          subtasks: [],
         },
         {
           id: 'starter-3',
@@ -224,6 +277,8 @@
           dueDate: today,
           isPriority: false,
           createdAt: now - 3600000,
+          notes: '',
+          subtasks: [],
         },
       ],
       notes:
@@ -251,6 +306,8 @@
 
     breadcrumbCurrent: document.getElementById('breadcrumb-current'),
     saveStatus: document.getElementById('save-status'),
+    themeSwitcherBtn: document.getElementById('theme-switcher-btn'),
+    themeSwitcherLabel: document.getElementById('theme-switcher-label'),
     toggleCoverBtn: document.getElementById('toggle-cover-btn'),
     toggleWidthBtn: document.getElementById('toggle-width-btn'),
     pageScroller: document.getElementById('page-scroller'),
@@ -282,6 +339,14 @@
     viewTabs: document.querySelectorAll('.view-tab'),
     filterCategoryBtn: document.getElementById('filter-category-btn'),
     filterCategoryLabel: document.getElementById('filter-category-label'),
+    sortTasksBtn: document.getElementById('sort-tasks-btn'),
+    sortTasksLabel: document.getElementById('sort-tasks-label'),
+    dueFilterChips: document.getElementById('due-filter-chips'),
+    dueCountAll: document.getElementById('due-count-all'),
+    dueCountToday: document.getElementById('due-count-today'),
+    dueCountOverdue: document.getElementById('due-count-overdue'),
+    overdueIndicator: document.getElementById('overdue-indicator'),
+    overdueIndicatorText: document.getElementById('overdue-indicator-text'),
     dbSearchInput: document.getElementById('db-search-input'),
     dbSearchClear: document.getElementById('db-search-clear'),
     toolbarNewBtn: document.getElementById('toolbar-new-btn'),
@@ -339,10 +404,29 @@
     statActive: document.getElementById('stat-active'),
     statRatio: document.getElementById('stat-ratio'),
     catBars: document.getElementById('profile-cat-bars'),
+    profileThemeOptions: document.getElementById('profile-theme-options'),
+    profileAccentOptions: document.getElementById('profile-accent-options'),
     exportBackupBtn: document.getElementById('export-backup-btn'),
     importBackupBtn: document.getElementById('import-backup-btn'),
     importFileInput: document.getElementById('import-file-input'),
     toastRegion: document.getElementById('toast-region'),
+
+    peekBackdrop: document.getElementById('peek-backdrop'),
+    peekDrawer: document.getElementById('peek-drawer'),
+    peekDeleteBtn: document.getElementById('peek-delete-btn'),
+    peekCloseBtn: document.getElementById('peek-close-btn'),
+    peekTitle: document.getElementById('peek-title'),
+    peekStatusBtn: document.getElementById('peek-status-btn'),
+    peekCategoryBtn: document.getElementById('peek-category-btn'),
+    peekDateBtn: document.getElementById('peek-date-btn'),
+    peekPriorityToggle: document.getElementById('peek-priority-toggle'),
+    peekPriorityNote: document.getElementById('peek-priority-note'),
+    peekSubtaskCount: document.getElementById('peek-subtask-count'),
+    peekSubtaskProgress: document.getElementById('peek-subtask-progress'),
+    peekSubtaskProgressFill: document.getElementById('peek-subtask-progress-fill'),
+    peekSubtaskList: document.getElementById('peek-subtask-list'),
+    peekSubtaskAddSlot: document.getElementById('peek-subtask-add-slot'),
+    peekNotesEditor: document.getElementById('peek-notes-editor'),
 
     cmdOverlay: document.getElementById('cmd-overlay'),
     cmdInput: document.getElementById('cmd-input'),
@@ -379,6 +463,8 @@
               dueDate: isValidYMD(item.dueDate) ? item.dueDate : null,
               isPriority: Boolean(item.isPriority),
               createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+              notes: typeof item.notes === 'string' ? item.notes : '',
+              subtasks: normalizeSubtasks(item.subtasks),
             }))
             .filter((item) => item.text.length > 0)
         : [];
@@ -399,10 +485,14 @@
         activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
         categoryFilter: parsed.categoryFilter === 'all' || CATEGORIES.includes(parsed.categoryFilter) ? parsed.categoryFilter : 'all',
         coverVisible: typeof parsed.coverVisible === 'boolean' ? parsed.coverVisible : true,
-        coverPreset: [1, 2, 3].includes(parsed.coverPreset) ? parsed.coverPreset : 1,
+        coverPreset: [1, 2, 3, 4, 5].includes(parsed.coverPreset) ? parsed.coverPreset : 1,
         fullWidth: Boolean(parsed.fullWidth),
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
         dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
+        theme: THEMES.some((t) => t.key === parsed.theme) ? parsed.theme : 'warm-dark',
+        accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : 'ocean',
+        sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
+        dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
         profile: normalizeProfile(parsed.profile),
         tasks,
         notes: typeof parsed.notes === 'string' ? parsed.notes : '',
@@ -627,6 +717,26 @@
     );
   }
 
+  function iconPanelRight(size = 14) {
+    return createSvgIcon(
+      [
+        { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '2' } },
+        { tag: 'line', attrs: { x1: '15', y1: '3', x2: '15', y2: '21' } },
+      ],
+      size
+    );
+  }
+
+  function iconCheckSquare(size = 12) {
+    return createSvgIcon(
+      [
+        { tag: 'polyline', attrs: { points: '9 11 12 14 22 4' } },
+        { tag: 'path', attrs: { d: 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' } },
+      ],
+      size
+    );
+  }
+
   // =========================================
   // Element Builders (XSS-safe textContent)
   // =========================================
@@ -674,14 +784,39 @@
     return btn;
   }
 
+  function createCategoryPillContent(category) {
+    const frag = document.createDocumentFragment();
+    const dot = document.createElement('span');
+    dot.className = 'status-dot';
+    const label = document.createElement('span');
+    label.textContent = category;
+    frag.appendChild(dot);
+    frag.appendChild(label);
+    return frag;
+  }
+
   function createCategoryPillBtn(task) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `category-pill category-pill--${task.category.toLowerCase()}`;
     btn.dataset.action = 'open-category-popover';
     btn.title = 'Ubah kategori';
-    btn.textContent = task.category;
+    btn.appendChild(createCategoryPillContent(task.category));
     return btn;
+  }
+
+  function createSubtaskBadge(task) {
+    const list = Array.isArray(task.subtasks) ? task.subtasks : [];
+    if (list.length === 0) return null;
+    const done = list.filter((s) => s.done).length;
+    const badge = document.createElement('span');
+    badge.className = `subtask-badge mono${done === list.length ? ' is-complete' : ''}`;
+    badge.title = `${done} dari ${list.length} sub-tugas selesai`;
+    badge.appendChild(iconCheckSquare(11));
+    const txt = document.createElement('span');
+    txt.textContent = `${done}/${list.length}`;
+    badge.appendChild(txt);
+    return badge;
   }
 
   function createDueDateBtn(task) {
@@ -704,6 +839,15 @@
   function createActionButtons(task, isPriorityFull, options = {}) {
     const actions = document.createElement('div');
     actions.className = 'row-actions';
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'row-action-btn';
+    openBtn.dataset.action = 'open-peek';
+    openBtn.title = 'Buka detail tugas';
+    openBtn.setAttribute('aria-label', `Buka detail: ${task.text}`);
+    openBtn.appendChild(iconPanelRight(14));
+    actions.appendChild(openBtn);
 
     if (options.showRestore) {
       const restoreBtn = document.createElement('button');
@@ -785,6 +929,8 @@
 
     const meta = document.createElement('div');
     meta.className = 'row-meta';
+    const subBadge = createSubtaskBadge(task);
+    if (subBadge) meta.appendChild(subBadge);
     meta.appendChild(createDueDateBtn(task));
     if (!options.hideStatus) {
       meta.appendChild(createStatusPillBtn(task));
@@ -816,6 +962,9 @@
     badges.appendChild(createCategoryPillBtn(task));
     badges.appendChild(createDueDateBtn(task));
 
+    const subBadge = createSubtaskBadge(task);
+    if (subBadge) badges.appendChild(subBadge);
+
     if (task.isPriority) {
       const pInd = document.createElement('span');
       pInd.className = 'priority-indicator';
@@ -840,6 +989,15 @@
     card.appendChild(createCheckboxBtn(task));
     card.appendChild(createEditableTitle(task));
 
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'cal-open-btn';
+    openBtn.dataset.action = 'open-peek';
+    openBtn.title = 'Buka detail tugas';
+    openBtn.setAttribute('aria-label', `Buka detail: ${task.text}`);
+    openBtn.appendChild(iconPanelRight(12));
+    card.appendChild(openBtn);
+
     const dot = document.createElement('span');
     dot.className = `cal-cat-dot cal-cat-dot--${task.category.toLowerCase()}`;
     dot.title = task.category;
@@ -851,7 +1009,10 @@
   // =========================================
   // Rendering
   // =========================================
-  function getFilteredTasks() {
+  // =========================================
+  // Filtering, Sorting & Theme
+  // =========================================
+  function getBaseFilteredTasks() {
     const q = searchQuery.trim().toLowerCase();
     return state.tasks.filter((task) => {
       if (state.categoryFilter !== 'all' && task.category !== state.categoryFilter) {
@@ -864,7 +1025,70 @@
     });
   }
 
+  function sortTasksList(tasks) {
+    if (state.sortMode === 'manual') return tasks;
+    const copy = tasks.slice();
+    if (state.sortMode === 'due') {
+      copy.sort((a, b) => {
+        if (a.dueDate && b.dueDate) {
+          if (a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+        } else if (a.dueDate || b.dueDate) {
+          return a.dueDate ? -1 : 1;
+        }
+        if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
+        return b.createdAt - a.createdAt;
+      });
+    } else if (state.sortMode === 'priority') {
+      copy.sort((a, b) => {
+        if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
+        if (a.status !== b.status) {
+          const rank = { 'in-progress': 0, todo: 1, done: 2 };
+          return (rank[a.status] ?? 1) - (rank[b.status] ?? 1);
+        }
+        return b.createdAt - a.createdAt;
+      });
+    } else if (state.sortMode === 'newest') {
+      copy.sort((a, b) => b.createdAt - a.createdAt);
+    }
+    return copy;
+  }
+
+  function getFilteredTasks() {
+    const base = getBaseFilteredTasks();
+    const today = getTodayYMD();
+    const dueFiltered = base.filter((task) => {
+      if (state.dueFilter === 'today') return task.dueDate === today;
+      if (state.dueFilter === 'overdue') return isTaskOverdue(task);
+      return true;
+    });
+    return sortTasksList(dueFiltered);
+  }
+
+  function applyThemeAndAccent() {
+    document.documentElement.dataset.theme = state.theme;
+    document.documentElement.dataset.accent = state.accent;
+    const foundTheme = THEMES.find((t) => t.key === state.theme);
+    dom.themeSwitcherLabel.textContent = foundTheme ? foundTheme.label : 'Warm Dark';
+  }
+
+  function setTheme(themeKey) {
+    if (!THEMES.some((t) => t.key === themeKey) || state.theme === themeKey) return;
+    state.theme = themeKey;
+    applyThemeAndAccent();
+    saveState();
+    renderProfileAppearance();
+  }
+
+  function setAccent(accentKey) {
+    if (!ACCENTS.some((a) => a.key === accentKey) || state.accent === accentKey) return;
+    state.accent = accentKey;
+    applyThemeAndAccent();
+    saveState();
+    renderProfileAppearance();
+  }
+
   function renderShellPreferences() {
+    applyThemeAndAccent();
     dom.appShell.classList.toggle('is-sidebar-collapsed', state.sidebarCollapsed);
     dom.appShell.classList.toggle('is-full-width', state.fullWidth);
     dom.appShell.classList.toggle('is-cover-hidden', !state.coverVisible);
@@ -875,7 +1099,7 @@
     dom.toggleWidthBtn.classList.toggle('is-active', state.fullWidth);
     dom.toggleWidthBtn.setAttribute('aria-pressed', String(state.fullWidth));
 
-    dom.coverBanner.classList.remove('cover-preset-1', 'cover-preset-2', 'cover-preset-3');
+    dom.coverBanner.classList.remove('cover-preset-1', 'cover-preset-2', 'cover-preset-3', 'cover-preset-4', 'cover-preset-5');
     dom.coverBanner.classList.add(`cover-preset-${state.coverPreset}`);
   }
 
@@ -922,10 +1146,12 @@
     const isFull = pCount >= MAX_PRIORITIES;
 
     // Sidebar summary
+    const isAllDone = total > 0 && percent === 100;
     dom.sidebarTasksCount.textContent = String(total);
     dom.sidebarArchiveCount.textContent = String(done);
     dom.sidebarProgressText.textContent = `${done}/${total}`;
     dom.sidebarProgressFill.style.width = `${percent}%`;
+    dom.sidebarProgressFill.classList.toggle('is-complete', isAllDone);
     dom.sidebarPriorityText.textContent = `${pCount}/${MAX_PRIORITIES}`;
 
     // Page Properties
@@ -934,6 +1160,7 @@
     dom.propDate.dateTime = focusYMD;
 
     dom.propProgressFill.style.width = `${percent}%`;
+    dom.propProgressFill.classList.toggle('is-complete', isAllDone);
     dom.propProgressTrack.setAttribute('aria-valuenow', String(percent));
     dom.propProgressLabel.textContent = `${percent}% (${done}/${total})`;
 
@@ -987,15 +1214,46 @@
       dom.filterCategoryBtn.classList.add('is-filtered');
     }
 
+    // Sort button
+    const activeSort = SORT_MODES.find((s) => s.key === state.sortMode);
+    if (state.sortMode === 'manual') {
+      dom.sortTasksLabel.textContent = 'Urutkan';
+      dom.sortTasksBtn.classList.remove('is-sorted');
+    } else {
+      dom.sortTasksLabel.textContent = activeSort ? activeSort.label : 'Urutkan';
+      dom.sortTasksBtn.classList.add('is-sorted');
+    }
+
+    // Due filter chips & overdue indicator
+    const baseTasks = getBaseFilteredTasks();
+    const today = getTodayYMD();
+    const todayCount = baseTasks.filter((t) => t.dueDate === today).length;
+    const overdueFilteredCount = baseTasks.filter(isTaskOverdue).length;
+    dom.dueCountAll.textContent = String(baseTasks.length);
+    dom.dueCountToday.textContent = String(todayCount);
+    dom.dueCountOverdue.textContent = String(overdueFilteredCount);
+
+    dom.dueFilterChips.querySelectorAll('.due-chip').forEach((chip) => {
+      const active = chip.dataset.dueFilter === state.dueFilter;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', String(active));
+    });
+
+    const totalOverdue = state.tasks.filter(isTaskOverdue).length;
+    dom.overdueIndicator.hidden = totalOverdue === 0;
+    dom.overdueIndicatorText.textContent = `${totalOverdue} tugas terlambat`;
+
     dom.dbSearchClear.hidden = searchQuery.length === 0;
 
     const filtered = getFilteredTasks();
     const isPriorityFull = getPriorityCount() >= MAX_PRIORITIES;
+    const disableDrag = state.sortMode !== 'manual';
 
     // Render List View
+    dom.dbTaskList.classList.toggle('is-sorted', disableDrag);
     dom.dbTaskList.replaceChildren();
     filtered.forEach((task) => {
-      dom.dbTaskList.appendChild(createListRow(task, isPriorityFull));
+      dom.dbTaskList.appendChild(createListRow(task, isPriorityFull, { disableDrag }));
     });
     dom.listEmptyState.hidden = filtered.length > 0;
 
@@ -1178,6 +1436,9 @@
     renderNotes();
     renderArchive();
     renderProfile();
+    if (activePeekTaskId) {
+      renderPeekDrawer();
+    }
   }
 
   // =========================================
@@ -1250,7 +1511,7 @@
 
       const pill = document.createElement('span');
       pill.className = `category-pill category-pill--${key}`;
-      pill.textContent = cat;
+      pill.appendChild(createCategoryPillContent(cat));
 
       const track = document.createElement('div');
       track.className = 'cat-bar-track';
@@ -1268,6 +1529,53 @@
       row.appendChild(track);
       row.appendChild(count);
       dom.catBars.appendChild(row);
+    });
+
+    renderProfileAppearance();
+  }
+
+  function renderProfileAppearance() {
+    if (!dom.profileThemeOptions || !dom.profileAccentOptions) return;
+
+    dom.profileThemeOptions.replaceChildren();
+    THEMES.forEach((t) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `theme-option${state.theme === t.key ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(state.theme === t.key));
+
+      const swatch = document.createElement('span');
+      swatch.className = 'theme-swatch';
+      swatch.style.backgroundColor = t.bg;
+      swatch.style.setProperty('--swatch-side', t.side);
+
+      const label = document.createElement('span');
+      label.textContent = t.label;
+
+      btn.appendChild(swatch);
+      btn.appendChild(label);
+      btn.addEventListener('click', () => setTheme(t.key));
+      dom.profileThemeOptions.appendChild(btn);
+    });
+
+    dom.profileAccentOptions.replaceChildren();
+    ACCENTS.forEach((a) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `accent-option${state.accent === a.key ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(state.accent === a.key));
+      btn.title = a.label;
+      btn.setAttribute('aria-label', a.label);
+
+      const dot = document.createElement('span');
+      dot.className = 'accent-dot';
+      dot.style.backgroundColor = a.hex;
+      btn.appendChild(dot);
+
+      btn.addEventListener('click', () => setAccent(a.key));
+      dom.profileAccentOptions.appendChild(btn);
     });
   }
 
@@ -1502,6 +1810,8 @@
       dueDate: isValidYMD(dueDate) ? dueDate : null,
       isPriority: canPin,
       createdAt: Date.now(),
+      notes: '',
+      subtasks: [],
     };
 
     state.tasks.push(newTask);
@@ -1573,8 +1883,14 @@
     if (idx === -1) return;
 
     const [removed] = state.tasks.splice(idx, 1);
-    const snapshot = { ...removed };
+    const snapshot = {
+      ...removed,
+      subtasks: Array.isArray(removed.subtasks) ? removed.subtasks.map((s) => ({ ...s })) : [],
+    };
     const capturedGen = backupGeneration;
+    if (activePeekTaskId === taskId) {
+      closePeekDrawer();
+    }
     saveState();
     renderAll();
 
@@ -1584,7 +1900,10 @@
       onAction: () => {
         if (backupGeneration !== capturedGen) return;
         if (state.tasks.some((t) => t.id === snapshot.id)) return;
-        const restored = { ...snapshot };
+        const restored = {
+          ...snapshot,
+          subtasks: snapshot.subtasks.map((s) => ({ ...s })),
+        };
         if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
           restored.isPriority = false;
         }
@@ -1599,12 +1918,21 @@
     const removedEntries = [];
     state.tasks.forEach((task, index) => {
       if (task.status === 'done') {
-        removedEntries.push({ task: { ...task }, index });
+        removedEntries.push({
+          task: {
+            ...task,
+            subtasks: Array.isArray(task.subtasks) ? task.subtasks.map((s) => ({ ...s })) : [],
+          },
+          index,
+        });
       }
     });
     if (removedEntries.length === 0) return;
 
     const capturedGen = backupGeneration;
+    if (activePeekTaskId && removedEntries.some((entry) => entry.task.id === activePeekTaskId)) {
+      closePeekDrawer();
+    }
     state.tasks = state.tasks.filter((t) => t.status !== 'done');
     saveState();
     renderAll();
@@ -1616,7 +1944,10 @@
         if (backupGeneration !== capturedGen) return;
         removedEntries.forEach(({ task, index }) => {
           if (state.tasks.some((t) => t.id === task.id)) return;
-          const restored = { ...task };
+          const restored = {
+            ...task,
+            subtasks: task.subtasks.map((s) => ({ ...s })),
+          };
           if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
             restored.isPriority = false;
           }
@@ -1661,6 +1992,253 @@
   function closeMobileSidebar() {
     dom.appShell.classList.remove('is-mobile-sidebar-open');
     dom.sidebarBackdrop.hidden = true;
+  }
+
+  // =========================================
+  // Side Peek Drawer (Detail Tugas & Sub-tasks)
+  // =========================================
+  function flushPeekNotes() {
+    if (!peekNotesTimer) return;
+    window.clearTimeout(peekNotesTimer);
+    peekNotesTimer = null;
+    const task = activePeekTaskId ? state.tasks.find((t) => t.id === activePeekTaskId) : null;
+    if (task && dom.peekNotesEditor.value !== task.notes) {
+      task.notes = dom.peekNotesEditor.value;
+      saveStateSilent();
+      dom.saveStatus.textContent = 'Tersimpan';
+      dom.saveStatus.classList.remove('is-saving');
+    }
+  }
+
+  function openPeekDrawer(taskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    flushPeekNotes();
+    window.clearTimeout(peekCloseTimer);
+    activePeekTaskId = taskId;
+
+    dom.peekBackdrop.hidden = false;
+    dom.peekDrawer.hidden = false;
+    renderPeekDrawer();
+
+    window.requestAnimationFrame(() => {
+      dom.peekBackdrop.classList.add('is-open');
+      dom.peekDrawer.classList.add('is-open');
+      autoResizeTextarea(dom.peekNotesEditor, 96);
+    });
+  }
+
+  function closePeekDrawer() {
+    if (!activePeekTaskId && dom.peekDrawer.hidden) return;
+    flushPeekNotes();
+    closePopover();
+    activePeekTaskId = null;
+
+    dom.peekBackdrop.classList.remove('is-open');
+    dom.peekDrawer.classList.remove('is-open');
+    window.clearTimeout(peekCloseTimer);
+    peekCloseTimer = window.setTimeout(() => {
+      if (!activePeekTaskId) {
+        dom.peekBackdrop.hidden = true;
+        dom.peekDrawer.hidden = true;
+      }
+    }, 200);
+  }
+
+  function createSubtaskRow(subtask) {
+    const li = document.createElement('li');
+    li.className = `subtask-row${subtask.done ? ' is-completed' : ''}`;
+    li.dataset.subtaskId = subtask.id;
+
+    const cb = document.createElement('button');
+    cb.type = 'button';
+    cb.className = 'task-checkbox';
+    cb.dataset.subAction = 'toggle-subtask';
+    cb.setAttribute('role', 'checkbox');
+    cb.setAttribute('aria-checked', String(subtask.done));
+    cb.setAttribute('aria-label', subtask.done ? `Tandai belum selesai: ${subtask.text}` : `Tandai selesai: ${subtask.text}`);
+    cb.appendChild(iconCheck(11));
+
+    const span = document.createElement('span');
+    span.className = 'subtask-text';
+    span.textContent = subtask.text;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'row-action-btn is-danger';
+    delBtn.dataset.subAction = 'delete-subtask';
+    delBtn.title = 'Hapus sub-tugas';
+    delBtn.setAttribute('aria-label', `Hapus sub-tugas: ${subtask.text}`);
+    delBtn.appendChild(iconTrash(14));
+
+    li.appendChild(cb);
+    li.appendChild(span);
+    li.appendChild(delBtn);
+    return li;
+  }
+
+  function renderPeekDrawer() {
+    if (!activePeekTaskId) return;
+    const task = state.tasks.find((t) => t.id === activePeekTaskId);
+    if (!task) {
+      closePeekDrawer();
+      return;
+    }
+
+    if (document.activeElement !== dom.peekTitle) {
+      dom.peekTitle.textContent = task.text;
+    }
+
+    // Status pill
+    dom.peekStatusBtn.className = `status-pill status-pill--${task.status}`;
+    const stDot = document.createElement('span');
+    stDot.className = 'status-dot';
+    const stTxt = document.createElement('span');
+    stTxt.textContent = getStatusLabel(task.status);
+    dom.peekStatusBtn.replaceChildren(stDot, stTxt);
+
+    // Category pill
+    dom.peekCategoryBtn.className = `category-pill category-pill--${task.category.toLowerCase()}`;
+    dom.peekCategoryBtn.replaceChildren(createCategoryPillContent(task.category));
+
+    // Due date
+    const hasDate = Boolean(task.dueDate);
+    const overdue = isTaskOverdue(task);
+    dom.peekDateBtn.className = `due-date-btn mono${overdue ? ' is-overdue' : ''}`;
+    const dtTxt = document.createElement('span');
+    dtTxt.textContent = hasDate ? formatIndonesianDate(parseYMD(task.dueDate)) : 'Atur tanggal';
+    dom.peekDateBtn.replaceChildren(iconCalendar(12), dtTxt);
+
+    // Priority toggle
+    const pCount = getPriorityCount();
+    const isPriorityFull = pCount >= MAX_PRIORITIES;
+    dom.peekPriorityToggle.setAttribute('aria-checked', String(task.isPriority));
+    dom.peekPriorityToggle.disabled = !task.isPriority && isPriorityFull;
+    dom.peekPriorityNote.textContent =
+      !task.isPriority && isPriorityFull ? `Kuota penuh (${MAX_PRIORITIES}/${MAX_PRIORITIES})` : `${pCount}/${MAX_PRIORITIES}`;
+
+    // Sub-tasks
+    const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+    const subDone = subtasks.filter((s) => s.done).length;
+    const subPct = subtasks.length === 0 ? 0 : Math.round((subDone / subtasks.length) * 100);
+    dom.peekSubtaskCount.textContent = `${subDone}/${subtasks.length}`;
+    dom.peekSubtaskProgress.hidden = subtasks.length === 0;
+    dom.peekSubtaskProgressFill.style.width = `${subPct}%`;
+    dom.peekSubtaskProgressFill.classList.toggle('is-complete', subtasks.length > 0 && subPct === 100);
+
+    dom.peekSubtaskList.replaceChildren();
+    subtasks.forEach((sub) => {
+      dom.peekSubtaskList.appendChild(createSubtaskRow(sub));
+    });
+
+    if (!dom.peekSubtaskAddSlot.querySelector('.inline-create-input')) {
+      resetGhostSlot(dom.peekSubtaskAddSlot, 'Tambah sub-tugas', 'peek-subtask-ghost-btn');
+    }
+
+    // Notes
+    const notesVal = typeof task.notes === 'string' ? task.notes : '';
+    if (document.activeElement !== dom.peekNotesEditor && dom.peekNotesEditor.value !== notesVal) {
+      dom.peekNotesEditor.value = notesVal;
+    }
+    window.requestAnimationFrame(() => autoResizeTextarea(dom.peekNotesEditor, 96));
+  }
+
+  function addSubtask(taskId, text) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    const trimmed = text.trim().slice(0, 180);
+    if (!task || !trimmed) return;
+    if (!Array.isArray(task.subtasks)) task.subtasks = [];
+    if (task.subtasks.length >= MAX_SUBTASKS) {
+      showToast(`Maksimal ${MAX_SUBTASKS} sub-tugas per tugas.`, 'error');
+      return;
+    }
+    task.subtasks.push({ id: generateId(), text: trimmed, done: false });
+    saveState();
+    renderAll();
+  }
+
+  function toggleSubtaskDone(taskId, subtaskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task || !Array.isArray(task.subtasks)) return;
+    const sub = task.subtasks.find((s) => s.id === subtaskId);
+    if (!sub) return;
+    sub.done = !sub.done;
+    saveState();
+    renderAll();
+  }
+
+  function deleteSubtask(taskId, subtaskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task || !Array.isArray(task.subtasks)) return;
+    const idx = task.subtasks.findIndex((s) => s.id === subtaskId);
+    if (idx === -1) return;
+    task.subtasks.splice(idx, 1);
+    saveState();
+    renderAll();
+  }
+
+  function openSubtaskInlineCreator() {
+    if (!activePeekTaskId) return;
+    const slotEl = dom.peekSubtaskAddSlot;
+    const existing = slotEl.querySelector('.inline-create-input');
+    if (existing) {
+      existing.focus();
+      return;
+    }
+
+    const row = document.createElement('div');
+    row.className = 'inline-create-row';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-create-input';
+    input.placeholder = 'Ketik sub-tugas...';
+    input.maxLength = 180;
+    input.autocomplete = 'off';
+
+    const hint = document.createElement('span');
+    hint.className = 'inline-create-hint mono';
+    hint.textContent = 'Enter';
+
+    row.appendChild(input);
+    row.appendChild(hint);
+    slotEl.replaceChildren(row);
+
+    let finalized = false;
+    function restore() {
+      resetGhostSlot(slotEl, 'Tambah sub-tugas', 'peek-subtask-ghost-btn');
+    }
+
+    function commit(reopenAfter = false) {
+      if (finalized) return;
+      finalized = true;
+      const text = input.value.trim();
+      restore();
+      if (text && activePeekTaskId) {
+        addSubtask(activePeekTaskId, text);
+        if (reopenAfter) openSubtaskInlineCreator();
+      }
+    }
+
+    function cancel() {
+      if (finalized) return;
+      finalized = true;
+      restore();
+    }
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    });
+
+    input.addEventListener('blur', () => commit(false));
+    window.requestAnimationFrame(() => input.focus());
   }
 
   // =========================================
@@ -1719,7 +2297,7 @@
 
         const pill = document.createElement('span');
         pill.className = `category-pill category-pill--${cat.toLowerCase()}`;
-        pill.textContent = cat;
+        pill.appendChild(createCategoryPillContent(cat));
         item.appendChild(pill);
 
         if (task.category === cat) {
@@ -1788,7 +2366,7 @@
         } else {
           const pill = document.createElement('span');
           pill.className = `category-pill category-pill--${opt.key.toLowerCase()}`;
-          pill.textContent = opt.label;
+          pill.appendChild(createCategoryPillContent(opt.label));
           item.appendChild(pill);
         }
 
@@ -1803,6 +2381,110 @@
           state.categoryFilter = opt.key;
           saveStateSilent();
           renderDatabase();
+          closePopover();
+        });
+        dom.popover.appendChild(item);
+      });
+    } else if (type === 'sort-tasks') {
+      heading.textContent = 'Urutkan kegiatan';
+      dom.popover.appendChild(heading);
+
+      SORT_MODES.forEach((opt) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'popover-item';
+        item.setAttribute('role', 'menuitem');
+
+        const label = document.createElement('span');
+        label.textContent = opt.label;
+        item.appendChild(label);
+
+        if (state.sortMode === opt.key) {
+          const checkWrap = document.createElement('span');
+          checkWrap.className = 'popover-check';
+          checkWrap.appendChild(iconCheck(14));
+          item.appendChild(checkWrap);
+        }
+
+        item.addEventListener('click', () => {
+          state.sortMode = opt.key;
+          saveStateSilent();
+          renderDatabase();
+          closePopover();
+        });
+        dom.popover.appendChild(item);
+      });
+    } else if (type === 'theme') {
+      heading.textContent = 'Tema tampilan';
+      dom.popover.appendChild(heading);
+
+      THEMES.forEach((t) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'popover-item';
+        item.setAttribute('role', 'menuitem');
+
+        const left = document.createElement('span');
+        left.className = 'popover-item-left';
+        const swatch = document.createElement('span');
+        swatch.className = 'theme-swatch';
+        swatch.style.backgroundColor = t.bg;
+        swatch.style.setProperty('--swatch-side', t.side);
+        const txt = document.createElement('span');
+        txt.textContent = t.label;
+        left.appendChild(swatch);
+        left.appendChild(txt);
+        item.appendChild(left);
+
+        if (state.theme === t.key) {
+          const checkWrap = document.createElement('span');
+          checkWrap.className = 'popover-check';
+          checkWrap.appendChild(iconCheck(14));
+          item.appendChild(checkWrap);
+        }
+
+        item.addEventListener('click', () => {
+          setTheme(t.key);
+          closePopover();
+        });
+        dom.popover.appendChild(item);
+      });
+
+      const div = document.createElement('div');
+      div.className = 'popover-divider';
+      dom.popover.appendChild(div);
+
+      const accentHeading = document.createElement('div');
+      accentHeading.className = 'popover-heading';
+      accentHeading.textContent = 'Aksen warna';
+      dom.popover.appendChild(accentHeading);
+
+      ACCENTS.forEach((a) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'popover-item';
+        item.setAttribute('role', 'menuitem');
+
+        const left = document.createElement('span');
+        left.className = 'popover-item-left';
+        const dot = document.createElement('span');
+        dot.className = 'accent-dot';
+        dot.style.backgroundColor = a.hex;
+        const txt = document.createElement('span');
+        txt.textContent = a.label;
+        left.appendChild(dot);
+        left.appendChild(txt);
+        item.appendChild(left);
+
+        if (state.accent === a.key) {
+          const checkWrap = document.createElement('span');
+          checkWrap.className = 'popover-check';
+          checkWrap.appendChild(iconCheck(14));
+          item.appendChild(checkWrap);
+        }
+
+        item.addEventListener('click', () => {
+          setAccent(a.key);
           closePopover();
         });
         dom.popover.appendChild(item);
@@ -1878,7 +2560,7 @@
         dom.popover.appendChild(item);
       });
     } else if (type === 'cover') {
-      heading.textContent = 'Pilih cover gelap';
+      heading.textContent = 'Pilih cover';
       dom.popover.appendChild(heading);
 
       COVER_PRESETS.forEach((preset) => {
@@ -2086,6 +2768,7 @@
   function jumpToTask(taskId) {
     state.activePage = 'tasks';
     state.categoryFilter = 'all';
+    state.dueFilter = 'all';
     searchQuery = '';
     dom.dbSearchInput.value = '';
     saveStateSilent();
@@ -2231,6 +2914,14 @@
           renderShellPreferences();
         },
       },
+      ...THEMES.map((t) => ({
+        group: 'Navigasi & Tampilan',
+        title: `Tema: ${t.label}`,
+        keywords: `tema theme ${t.label.toLowerCase()}`,
+        meta: state.theme === t.key ? 'Aktif' : 'Tema',
+        icon: 'layout',
+        run: () => setTheme(t.key),
+      })),
     ];
 
     staticActions.forEach((act) => {
@@ -2331,6 +3022,9 @@
 
     if (action === 'toggle-done') {
       toggleTaskDone(taskId);
+    } else if (action === 'open-peek') {
+      closePopover();
+      openPeekDrawer(taskId);
     } else if (action === 'edit-text') {
       closePopover();
       startInlineTaskEdit(taskId, actionEl);
@@ -2701,7 +3395,14 @@
       return { error: 'Jumlah tugas pada backup terlalu besar.' };
     }
     const badTask = payload.tasks.some(
-      (t) => !t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.text !== 'string'
+      (t) =>
+        !t ||
+        typeof t !== 'object' ||
+        typeof t.id !== 'string' ||
+        !t.id ||
+        typeof t.text !== 'string' ||
+        (t.notes !== undefined && typeof t.notes !== 'string') ||
+        (t.subtasks !== undefined && !Array.isArray(t.subtasks))
     );
     if (badTask) {
       return { error: 'Ada tugas dengan struktur tidak valid.' };
@@ -2759,6 +3460,7 @@
       calendarViewYear = focus.getFullYear();
       calendarViewMonth = focus.getMonth();
       closePopover();
+      closePeekDrawer();
       renderAll();
       flashSaveIndicator();
       backupGeneration += 1;
@@ -2872,6 +3574,110 @@
     });
   }
 
+  function bindPeekEvents() {
+    dom.peekBackdrop.addEventListener('click', closePeekDrawer);
+    dom.peekCloseBtn.addEventListener('click', closePeekDrawer);
+
+    dom.peekDeleteBtn.addEventListener('click', () => {
+      if (!activePeekTaskId) return;
+      const targetId = activePeekTaskId;
+      closePeekDrawer();
+      deleteTask(targetId);
+    });
+
+    dom.peekTitle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dom.peekTitle.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        const task = activePeekTaskId ? state.tasks.find((t) => t.id === activePeekTaskId) : null;
+        if (task) dom.peekTitle.textContent = task.text;
+        dom.peekTitle.blur();
+      }
+    });
+
+    dom.peekTitle.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const plain = (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\r?\n/g, ' ');
+      document.execCommand('insertText', false, plain);
+    });
+
+    dom.peekTitle.addEventListener('blur', () => {
+      const task = activePeekTaskId ? state.tasks.find((t) => t.id === activePeekTaskId) : null;
+      if (!task) return;
+      const cleaned = dom.peekTitle.textContent.replace(/\s+/g, ' ').trim().slice(0, 180) || task.text;
+      dom.peekTitle.textContent = cleaned;
+      if (cleaned !== task.text) {
+        task.text = cleaned;
+        saveState();
+        renderAll();
+      }
+    });
+
+    dom.peekStatusBtn.addEventListener('click', (e) => {
+      if (!activePeekTaskId) return;
+      e.stopPropagation();
+      openPopover({ type: 'status', triggerEl: dom.peekStatusBtn, taskId: activePeekTaskId });
+    });
+
+    dom.peekCategoryBtn.addEventListener('click', (e) => {
+      if (!activePeekTaskId) return;
+      e.stopPropagation();
+      openPopover({ type: 'category', triggerEl: dom.peekCategoryBtn, taskId: activePeekTaskId });
+    });
+
+    dom.peekDateBtn.addEventListener('click', (e) => {
+      if (!activePeekTaskId) return;
+      e.stopPropagation();
+      openPopover({ type: 'datepicker', triggerEl: dom.peekDateBtn, taskId: activePeekTaskId });
+    });
+
+    dom.peekPriorityToggle.addEventListener('click', () => {
+      if (!activePeekTaskId) return;
+      toggleTaskPin(activePeekTaskId);
+    });
+
+    dom.peekSubtaskList.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-sub-action]');
+      const row = e.target.closest('[data-subtask-id]');
+      if (!actionEl || !row || !activePeekTaskId) return;
+
+      const subId = row.dataset.subtaskId;
+      const action = actionEl.dataset.subAction;
+      if (action === 'toggle-subtask') {
+        toggleSubtaskDone(activePeekTaskId, subId);
+      } else if (action === 'delete-subtask') {
+        deleteSubtask(activePeekTaskId, subId);
+      }
+    });
+
+    dom.peekSubtaskAddSlot.addEventListener('click', (e) => {
+      if (!e.target.closest('.ghost-row-btn')) return;
+      openSubtaskInlineCreator();
+    });
+
+    dom.peekNotesEditor.addEventListener('input', () => {
+      autoResizeTextarea(dom.peekNotesEditor, 96);
+      const task = activePeekTaskId ? state.tasks.find((t) => t.id === activePeekTaskId) : null;
+      if (!task) return;
+      task.notes = dom.peekNotesEditor.value;
+
+      dom.saveStatus.textContent = 'Menyimpan...';
+      dom.saveStatus.classList.add('is-saving');
+      window.clearTimeout(peekNotesTimer);
+      peekNotesTimer = window.setTimeout(() => {
+        peekNotesTimer = null;
+        saveStateSilent();
+        dom.saveStatus.textContent = 'Tersimpan';
+        dom.saveStatus.classList.remove('is-saving');
+      }, 300);
+    });
+
+    dom.peekNotesEditor.addEventListener('blur', flushPeekNotes);
+  }
+
   function bindEvents() {
     // Sidebar collapse/expand (desktop & mobile)
     function toggleSidebar() {
@@ -2903,7 +3709,12 @@
       openCommandPalette();
     });
 
-    // Topbar toggles
+    // Topbar theme switcher & toggles
+    dom.themeSwitcherBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPopover({ type: 'theme', triggerEl: dom.themeSwitcherBtn });
+    });
+
     dom.toggleCoverBtn.addEventListener('click', () => {
       state.coverVisible = !state.coverVisible;
       saveState();
@@ -2938,6 +3749,7 @@
     bindEditablePageTitle(dom.pageTitleTasks, 'pageTitle', 'Daily Tasks');
     bindEditablePageTitle(dom.pageTitleNotes, 'notesTitle', 'Catatan Kilat');
     bindProfileEvents();
+    bindPeekEvents();
 
     // Priority ghost add
     dom.priorityAddSlot.addEventListener('click', (e) => {
@@ -2988,10 +3800,31 @@
       tab.addEventListener('click', () => setView(tab.dataset.view));
     });
 
-    // Toolbar Filter popover
+    // Toolbar Filter & Sort popovers
     dom.filterCategoryBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       openPopover({ type: 'filter-category', triggerEl: dom.filterCategoryBtn });
+    });
+
+    dom.sortTasksBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPopover({ type: 'sort-tasks', triggerEl: dom.sortTasksBtn });
+    });
+
+    dom.dueFilterChips.addEventListener('click', (e) => {
+      const chip = e.target.closest('.due-chip[data-due-filter]');
+      if (!chip) return;
+      const next = chip.dataset.dueFilter;
+      if (!DUE_FILTERS.includes(next) || state.dueFilter === next) return;
+      state.dueFilter = next;
+      saveStateSilent();
+      renderDatabase();
+    });
+
+    dom.overdueIndicator.addEventListener('click', () => {
+      state.dueFilter = state.dueFilter === 'overdue' ? 'all' : 'overdue';
+      saveStateSilent();
+      renderDatabase();
     });
 
     // Toolbar inline search
@@ -3146,7 +3979,7 @@
         return;
       }
 
-      // Esc -> close command palette or popover
+      // Esc -> close command palette, popover, side peek drawer, or blur active input
       if (e.key === 'Escape') {
         if (!dom.cmdOverlay.hidden) {
           closeCommandPalette();
@@ -3154,6 +3987,10 @@
         }
         if (!dom.popover.hidden) {
           closePopover();
+          return;
+        }
+        if (activePeekTaskId) {
+          closePeekDrawer();
           return;
         }
         const active = document.activeElement;

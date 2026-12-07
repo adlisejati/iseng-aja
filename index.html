@@ -132,6 +132,17 @@
         <div class="topbar-right">
           <span id="save-status" class="save-status mono" aria-live="polite">Tersimpan</span>
 
+          <button type="button" id="theme-switcher-btn" class="topbar-btn" data-popover="theme" aria-label="Ubah tema dan aksen warna" title="Tema & Aksen">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+            </svg>
+            <span id="theme-switcher-label">Warm Dark</span>
+          </button>
+
           <button type="button" id="toggle-cover-btn" class="topbar-btn is-active" aria-pressed="true" aria-label="Tampilkan atau sembunyikan Cover" title="Toggle Cover">
             <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -336,6 +347,16 @@
                   <span id="filter-category-label">Filter</span>
                 </button>
 
+                <button type="button" id="sort-tasks-btn" class="toolbar-ghost-btn" data-popover="sort-tasks">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m21 16-4 4-4-4"></path>
+                    <path d="M17 20V4"></path>
+                    <path d="m3 8 4-4 4 4"></path>
+                    <path d="M7 4v16"></path>
+                  </svg>
+                  <span id="sort-tasks-label">Urutkan</span>
+                </button>
+
                 <div class="inline-search-box">
                   <svg class="icon inline-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"></circle>
@@ -361,6 +382,32 @@
                   <span>New</span>
                 </button>
               </div>
+            </div>
+
+            <!-- Due Filter Chips & Overdue Indicator -->
+            <div class="db-subbar">
+              <div id="due-filter-chips" class="due-chip-group" role="group" aria-label="Filter tenggat">
+                <button type="button" class="due-chip is-active" data-due-filter="all" aria-pressed="true">
+                  <span>Semua</span>
+                  <span id="due-count-all" class="due-chip-count mono">0</span>
+                </button>
+                <button type="button" class="due-chip" data-due-filter="today" aria-pressed="false">
+                  <span>Hari Ini</span>
+                  <span id="due-count-today" class="due-chip-count mono">0</span>
+                </button>
+                <button type="button" class="due-chip" data-due-filter="overdue" aria-pressed="false">
+                  <span>Terlambat</span>
+                  <span id="due-count-overdue" class="due-chip-count mono">0</span>
+                </button>
+              </div>
+              <button type="button" id="overdue-indicator" class="overdue-indicator" hidden title="Filter tugas terlambat">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="12" y1="8" x2="12" y2="12"></line>
+                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+                <span id="overdue-indicator-text" class="mono">0 tugas terlambat</span>
+              </button>
             </div>
 
             <!-- View 1: List View -->
@@ -755,6 +802,49 @@
 
           <hr class="notion-divider">
 
+          <!-- Tampilan (Tema & Aksen) -->
+          <section class="profile-section" aria-labelledby="appearance-heading">
+            <h2 id="appearance-heading" class="database-title">Tampilan</h2>
+            <div class="page-properties">
+              <div class="prop-row">
+                <div class="prop-label">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2"></path>
+                    <path d="M12 20v2"></path>
+                    <path d="m4.93 4.93 1.41 1.41"></path>
+                    <path d="m17.66 17.66 1.41 1.41"></path>
+                    <path d="M2 12h2"></path>
+                    <path d="M20 12h2"></path>
+                    <path d="m6.34 17.66-1.41 1.41"></path>
+                    <path d="m19.07 4.93-1.41 1.41"></path>
+                  </svg>
+                  <span>Tema</span>
+                </div>
+                <div class="prop-value">
+                  <div id="profile-theme-options" class="appearance-options" role="radiogroup" aria-label="Pilih tema"></div>
+                </div>
+              </div>
+              <div class="prop-row">
+                <div class="prop-label">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+                    <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+                    <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+                    <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+                    <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+                  </svg>
+                  <span>Aksen Warna</span>
+                </div>
+                <div class="prop-value">
+                  <div id="profile-accent-options" class="appearance-options" role="radiogroup" aria-label="Pilih aksen warna"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <hr class="notion-divider">
+
           <!-- Pengaturan Data -->
           <section class="profile-section" aria-labelledby="data-heading">
             <h2 id="data-heading" class="database-title">Pengaturan Data</h2>
@@ -783,6 +873,152 @@
       </main>
     </div>
   </div>
+
+  <!-- Side Peek Drawer (Task Detail & Sub-tasks) -->
+  <div id="peek-backdrop" class="peek-backdrop" hidden></div>
+  <aside id="peek-drawer" class="peek-drawer" role="dialog" aria-modal="true" aria-labelledby="peek-title" hidden>
+    <div class="peek-topbar">
+      <div class="peek-crumb">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+          <line x1="15" y1="3" x2="15" y2="21"></line>
+        </svg>
+        <span>Detail Tugas</span>
+      </div>
+      <div class="peek-topbar-actions">
+        <button type="button" id="peek-delete-btn" class="icon-btn is-danger" title="Hapus tugas" aria-label="Hapus tugas">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"></path>
+            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          </svg>
+        </button>
+        <button type="button" id="peek-close-btn" class="icon-btn" title="Tutup panel (Esc)" aria-label="Tutup panel detail">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="peek-body">
+      <h2
+        id="peek-title"
+        class="peek-title"
+        contenteditable="true"
+        spellcheck="false"
+        role="textbox"
+        aria-label="Judul tugas"
+      ></h2>
+
+      <section class="page-properties peek-props" aria-label="Properti tugas">
+        <div class="prop-row">
+          <div class="prop-label">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span>Status</span>
+          </div>
+          <div class="prop-value">
+            <button type="button" id="peek-status-btn" class="status-pill status-pill--todo"></button>
+          </div>
+        </div>
+
+        <div class="prop-row">
+          <div class="prop-label">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+            <span>Kategori</span>
+          </div>
+          <div class="prop-value">
+            <button type="button" id="peek-category-btn" class="category-pill category-pill--harian"></button>
+          </div>
+        </div>
+
+        <div class="prop-row">
+          <div class="prop-label">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span>Tenggat</span>
+          </div>
+          <div class="prop-value">
+            <button type="button" id="peek-date-btn" class="due-date-btn mono"></button>
+          </div>
+        </div>
+
+        <div class="prop-row">
+          <div class="prop-label">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="17" x2="12" y2="22"></line>
+              <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+            </svg>
+            <span>Prioritas</span>
+          </div>
+          <div class="prop-value">
+            <button type="button" id="peek-priority-toggle" class="toggle-switch" role="switch" aria-checked="false" aria-label="Prioritas Hari Ini"></button>
+            <span id="peek-priority-note" class="peek-prop-note mono"></span>
+          </div>
+        </div>
+      </section>
+
+      <hr class="notion-divider">
+
+      <section class="peek-section" aria-labelledby="peek-subtasks-heading">
+        <div class="peek-section-header">
+          <h3 id="peek-subtasks-heading" class="peek-section-title">
+            <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 11 12 14 22 4"></polyline>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+            </svg>
+            <span>Sub-tugas</span>
+          </h3>
+          <span id="peek-subtask-count" class="peek-section-count mono">0/0</span>
+        </div>
+        <div id="peek-subtask-progress" class="progress-track" hidden>
+          <div id="peek-subtask-progress-fill" class="progress-fill"></div>
+        </div>
+        <ul id="peek-subtask-list" class="subtask-list" aria-label="Daftar sub-tugas"></ul>
+        <div id="peek-subtask-add-slot" class="ghost-add-slot subtask-add-slot">
+          <button type="button" id="peek-subtask-ghost-btn" class="ghost-row-btn">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Tambah sub-tugas</span>
+          </button>
+        </div>
+      </section>
+
+      <hr class="notion-divider">
+
+      <section class="peek-section" aria-labelledby="peek-notes-heading">
+        <h3 id="peek-notes-heading" class="peek-section-title">
+          <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span>Catatan Tugas</span>
+        </h3>
+        <textarea
+          id="peek-notes-editor"
+          class="notion-doc-textarea peek-notes"
+          placeholder="Tulis catatan detail, langkah kerja, atau referensi untuk tugas ini..."
+          aria-label="Catatan detail tugas"
+          rows="4"
+        ></textarea>
+      </section>
+    </div>
+  </aside>
 
   <!-- Toast Notifications -->
   <div id="toast-region" class="toast-region" aria-live="polite"></div>

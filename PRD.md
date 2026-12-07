@@ -12,8 +12,8 @@
 
 ### A. Notion App Shell
 - **Sidebar Kiri (240px, collapsible):** Blok profil di kiri atas (avatar mini `24px` dengan fallback inisial + nama pengguna, dapat diklik membuka halaman `Profil`), pemicu pencarian (`Ctrl+K`), navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`), item navigasi `Profil` di bagian bawah (di atas ringkasan progres), dan ringkasan progres mini.
-- **Topbar Sticky (44px):** Toggle sidebar, breadcrumb halaman aktif, indikator status simpan (`Menyimpan...` / `Tersimpan`), serta toggle tampilan (`Cover` dan `Full Width`).
-- **Page Header:** Cover banner gelap minimalis (3 preset non-neon), ikon halaman SVG, judul halaman *inline-editable*, dan blok **Page Properties** (Tanggal fokus yang dapat diklik lewat Custom Date Picker, Progres bar tipis + angka, Kuota Prioritas `x/3`, Status Hari Ini).
+- **Topbar Sticky (44px):** Toggle sidebar, breadcrumb halaman aktif, indikator status simpan (`Menyimpan...` / `Tersimpan`), serta toggle tampilan (`Tema`, `Cover`, dan `Full Width`).
+- **Page Header:** Cover banner minimalis (5 preset matte editorial non-neon), ikon halaman SVG, judul halaman *inline-editable*, dan blok **Page Properties** (Tanggal fokus yang dapat diklik lewat Custom Date Picker, Progres bar tipis + angka, Kuota Prioritas `x/3`, Status Hari Ini).
 
 ### B. Prioritas Hari Ini (Callout Block)
 - Maksimal **3 item** prioritas aktif dalam satu waktu.
@@ -25,7 +25,7 @@
 - **Board View (Kanban):** 3 kolom tetap (`To Do`, `In Progress`, `Done`) dengan *drag-and-drop* antar kolom yang otomatis menyinkronkan status dan checkbox, lengkap dengan indikator due date.
 - **Calendar View (Bulanan):** Grid bulanan 7 kolom (`Sen`–`Min`) dengan border tipis `1px solid #2F2F2F`, navigasi bulan (`<`, `>`), tombol `Hari Ini`, kartu tugas mini pada kotak tanggal sesuai `dueDate` (dapat dicentang & diedit inline), serta tombol `+` saat hover di pojok setiap kotak tanggal untuk langsung menambah tugas pada tanggal tersebut.
 - **Custom Date Picker Popover:** Menggantikan `<input type="date">` bawaan browser; bergaya popover gelap Notion (`#202020`, border `#2F2F2F`) dengan navigasi bulan/tahun berbahasa Indonesia, indikator hari ini, highlight tanggal terpilih (`#2383E2`), dan pintasan cepat (`Hari Ini`, `Besok`, `Hapus Tanggal`). Tugas yang melewati hari ini dan belum selesai menampilkan teks tanggal berwarna merah redup Notion (`#E06C75`).
-- **Toolbar Database:** Switcher view (`List` / `Board` / `Calendar`), filter kategori (`Semua`, `Kuliah`, `Coding`, `Harian`), pencarian inline, dan tombol biru ramping `New` (tinggi `28px`) ditambah baris ghost `+ New task`.
+- **Toolbar Database:** Switcher view (`List` / `Board` / `Calendar`), filter kategori (`Semua`, `Kuliah`, `Coding`, `Harian`), popover `Urutkan`, chip filter tenggat (`Semua`, `Hari Ini`, `Terlambat`), indikator tugas terlambat, pencarian inline, dan tombol biru ramping `New` (tinggi `28px`) ditambah baris ghost `+ New task`.
 
 ### D. Catatan Kilat & Utilitas
 - **Catatan Kilat:** Area penulisan bersih ala dokumen Notion dengan *auto-resize* dan *auto-save*.
@@ -39,7 +39,30 @@
 - **Properti Profil (2 kolom khas Notion):** `Role/Status` (custom popover pill: `Fokus`, `Santai`, `Sibuk`, `Offline`), `Lokasi/Institusi` (opsional), dan Tautan Sosial (`GitHub`, `LinkedIn`, `Website`) yang dapat diedit dan dibuka di tab baru (`rel="noopener noreferrer"`). Validasi hanya mengizinkan protokol `https://` atau `http://`.
 - **Ringkasan Aktivitas (Read-only):** 3 blok stat datar (`#202020`, border `1px solid #2F2F2F`, `JetBrains Mono` tabular-nums): Total Tugas Selesai, Tugas Aktif, Rasio Selesai (%), ditambah breakdown jumlah tugas per kategori (`Kuliah`, `Coding`, `Harian`) berupa bar tipis minimalis.
 - **Pengaturan Data:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, tugas, catatan, preferensi). Tombol `Import Backup (.json)` memvalidasi struktur file sebelum menimpa data, dan hasilnya dikonfirmasi lewat toast tipis di kanan bawah (`#252525`, border `1px solid #2F2F2F`, durasi `5 detik`, bukan `window.alert`).
+- **Tampilan (Profil):** Bagian `Tampilan` di halaman Profil untuk memilih tema dan aksen warna (sinkron dengan Theme Switcher di Topbar).
 - **Undo Toast & Notifikasi:** Toast notifikasi minimalis di pojok kanan bawah (`#252525`, border `1px solid #2F2F2F`, durasi `5 detik`) untuk konfirmasi ekspor/impor backup, pembaruan profil/validasi tautan, serta tombol `Batalkan` (Undo) setiap kali pengguna menghapus tugas satuan atau membersihkan semua tugas selesai di `Arsip Selesai`.
+
+### F. Side Peek Drawer (Detail Tugas & Sub-tasks)
+- **Pemicu:** Tombol `Buka` (ikon panel kanan Lucide) yang muncul saat hover pada baris List, kartu Board, dan item Calendar.
+- **Panel:** Drawer mengambang dari sisi kanan (lebar `440px` di desktop, *full width* di mobile) dengan backdrop tipis; tertutup lewat klik backdrop, tombol tutup, atau `Esc`.
+- **Isi Drawer:** Judul tugas *inline-editable*; properti 2 kolom khas Notion (`Status`, `Kategori`, `Tenggat` via Custom Date Picker, toggle `Prioritas Hari Ini` yang tetap menghormati kuota `3/3`).
+- **Sub-tasks Checklist:** Baris ghost `+ Tambah sub-tugas`, centang selesai, hapus sub-tugas, dan progress bar mini. Tugas yang memiliki sub-tasks menampilkan badge ringkas (misal `2/4`) di baris List dan kartu Board.
+- **Catatan Detail Tugas:** Textarea *auto-resize* yang tersimpan otomatis per tugas (`notes` \& `subtasks` di dalam objek task; data lama tanpa field ini tetap kompatibel).
+
+### G. Sistem Tema & Aksen Warna
+- **Theme Switcher:** Akses cepat di Topbar dan halaman Profil, tersimpan di `localStorage`:
+  - `Warm Dark` (canvas `#191919`, surface `#202020`, elevated `#272727`, border `#303030`).
+  - `Midnight Slate` (canvas `#12151C`, surface `#181C25`, elevated `#202633`, border `#2A3242`).
+  - `Warm Light` (canvas `#FFFFFF`, surface `#F7F6F3`, elevated `#EFECE6`, border `#E5E2DC`, teks `#37352F`).
+- **Accent Color (5 pilihan):** Ocean Blue `#2383E2`, Sage Green `#2D9D78`, Warm Amber `#D97706`, Terracotta `#D95D5D`, Muted Violet `#8B6CE8`; diterapkan lewat CSS custom property `--accent` dan `--accent-soft`.
+- **Visual Depth:** Hierarki elevasi jelas (canvas < sidebar/surface < callout < popover/drawer) dengan border halus, *subtle surface tint*, dan kontras teks yang lebih tajam; pill Kategori \& Status memakai dot indikator `6px` dengan tint lembut yang terbaca di mode gelap maupun terang; progress bar berubah hijau lembut `#2D9D78` saat mencapai `100%`.
+- **Cover Banner:** 5 preset matte editorial berbasis pola lembut non-neon (Graphite Grid, Slate Mist, Sage Dots, Terracotta Dune, Amber Linen) yang menyesuaikan tema aktif.
+
+### H. Smart Sorting & Filter Tenggat
+- **Popover `Urutkan`** di toolbar database (di sebelah Filter Kategori): `Manual (Default)`, `Tenggat Terdekat`, `Prioritas Dulu`, `Terbaru`. Drag-reorder List hanya aktif pada mode `Manual`.
+- **Chip filter tenggat cepat:** `Semua`, `Hari Ini`, `Terlambat` (dengan jumlah tugas).
+- **Indikator terlambat:** Jumlah tugas yang melewati hari ini dan belum selesai ditampilkan dengan warna merah redup; klik untuk langsung memfilter tugas terlambat.
+- Tema, aksen, mode urut, filter tenggat, catatan, dan sub-tasks ikut ter-backup lewat Export/Import JSON.
 
 ---
 
@@ -57,10 +80,10 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
 ## 4. Batasan Desain & Standar Teknis (Anti-AI Slop)
 
 ### Design Tokens (Wajib via `:root`)
-- **Permukaan:** Canvas `#191919`, Sidebar/Card `#202020`, Callout/Hover `#252525`–`#262626`, Border `1px solid #2F2F2F`.
-- **Teks:** Utama `#EBEBEB`, Body `#D4D4D4`, Sekunder `#8B8A87`, Overdue `#E06C75`.
-- **Aksen:** Notion Blue `#2383E2` (hover `#1B6EC2`).
-- **Muted Category Pills:** Kuliah (`#1E3348` / `#68A8E8`), Coding (`#1E352B` / `#66B98F`), Harian (`#3A2D1D` / `#DFAB60`).
+- **Tema via `:root[data-theme]`:** `warm-dark` (default), `midnight-slate`, `warm-light` — seluruh warna permukaan, border, teks, overlay, dan shadow wajib berupa token (`--bg-main`, `--bg-surface`, `--bg-elevated`, `--bg-popover`, `--border-color`, `--text-primary`, dst.), tanpa warna hard-coded di komponen.
+- **Teks (Warm Dark):** Utama `#EFEFED`, Body `#D7D6D3`, Sekunder `#9B9A97`, Overdue `#E06C75`.
+- **Aksen via `:root[data-accent]`:** `--accent` (default Ocean Blue `#2383E2`), `--accent-hover`, `--accent-soft` (tint transparan).
+- **Muted Category Pills:** Kuliah (biru), Coding (hijau), Harian (amber) — teks per tema, background berupa tint `color-mix` dari warna teks, dengan dot `6px`.
 - **Larangan Visual:** Dilarang hitam pekat (`#000000`), gradasi neon, glassmorphism (`backdrop-filter: blur` berlebihan), drop-shadow tebal, nested cards, teks motivasi klise, dan **dilarang emoji di seluruh UI** (wajib SVG inline bergaya Lucide `16px`, `stroke-width: 1.75`).
 
 ### Kualitas Kode & Skema Data
@@ -77,12 +100,21 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "activeView": "list",
     "categoryFilter": "all",
     "coverVisible": true,
-    "coverPreset": 1,
+    "coverPreset": "1-5",
     "fullWidth": false,
     "sidebarCollapsed": false,
     "dayStatus": "Fokus",
+    "theme": "warm-dark|midnight-slate|warm-light",
+    "accent": "ocean|sage|amber|terracotta|violet",
+    "sortMode": "manual|due|priority|newest",
+    "dueFilter": "all|today|overdue",
     "tasks": [
-      { "id": "string", "text": "string", "category": "Kuliah|Coding|Harian", "status": "todo|in-progress|done", "dueDate": "YYYY-MM-DD|null", "isPriority": false, "createdAt": 0 }
+      {
+        "id": "string", "text": "string", "category": "Kuliah|Coding|Harian", "status": "todo|in-progress|done",
+        "dueDate": "YYYY-MM-DD|null", "isPriority": false, "createdAt": 0,
+        "notes": "string",
+        "subtasks": [ { "id": "string", "text": "string", "done": false } ]
+      }
     ],
     "profile": {
       "name": "Pengguna",
