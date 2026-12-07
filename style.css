@@ -2624,12 +2624,13 @@ button.workspace-brand:hover {
   gap: var(--space-2);
   max-width: min(360px, calc(100vw - 32px));
   padding: var(--space-2) var(--space-3);
-  background-color: var(--bg-surface);
+  background-color: var(--bg-callout);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  box-shadow: 0 2px 8px rgba(10, 10, 10, 0.3);
+  box-shadow: 0 2px 6px rgba(10, 10, 10, 0.24);
   color: var(--text-primary);
   font-size: 13px;
+  pointer-events: auto;
   opacity: 0;
   transform: translateY(6px);
   transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -2640,12 +2641,45 @@ button.workspace-brand:hover {
   transform: translateY(0);
 }
 
+.toast-message {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .toast--success .icon {
   color: var(--cat-coding-text);
 }
 
 .toast--error .icon {
   color: var(--danger-hover);
+}
+
+.toast--info .icon {
+  color: var(--text-muted);
+}
+
+.toast-action-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 var(--space-2);
+  margin-left: var(--space-1);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.toast-action-btn:hover {
+  background-color: var(--bg-hover-strong);
+  border-color: #3E3E3E;
+  color: #529CCA;
 }
 
 @media (max-width: 767px) {

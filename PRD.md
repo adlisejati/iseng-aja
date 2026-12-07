@@ -32,13 +32,14 @@
 - **Command Palette (`Ctrl+K`):** Modal pencarian cepat untuk mencari tugas, berpindah halaman/view (`List`, `Board`, `Calendar`), atau membuat tugas baru.
 - **Starter Data:** Pada kunjungan pertama (`localStorage` kosong), isi otomatis 3 tugas contoh lintas status (dengan contoh `dueDate`) dan 1 catatan ringkas agar workspace langsung tampak hidup.
 
-### E. Halaman Profil Pengguna & Backup Data (JSON)
+### E. Halaman Profil Pengguna, Backup Data (JSON), dan Undo Toast
 - **Navigasi Profil:** Blok kiri atas sidebar menampilkan avatar mini (`24px`, radius `6px`; fallback inisial nama) dan nama pengguna; klik membuka halaman `Profil`. Item `Profil` juga tersedia di bawah sidebar.
 - **Header Profil:** Avatar besar (`84px`) dengan overlay hover `Ganti Foto` (unggah gambar lokal) dan `Hapus Foto`. Nama dan bio singkat *inline-editable* tanpa border kasar.
 - **Pemrosesan Foto (Wajib):** Gambar lokal otomatis di-*center crop* persegi dan di-*resize* ke `256x256px` (JPEG quality `0.8`) lewat `<canvas>` sebelum disimpan sebagai DataURL di `localStorage`, agar ringan dan tidak memicu `QuotaExceededError`. Gagal simpan ditangani dengan toast error tanpa merusak data lama.
 - **Properti Profil (2 kolom khas Notion):** `Role/Status` (custom popover pill: `Fokus`, `Santai`, `Sibuk`, `Offline`), `Lokasi/Institusi` (opsional), dan Tautan Sosial (`GitHub`, `LinkedIn`, `Website`) yang dapat diedit dan dibuka di tab baru (`rel="noopener noreferrer"`). Validasi hanya mengizinkan protokol `https://` atau `http://`.
 - **Ringkasan Aktivitas (Read-only):** 3 blok stat datar (`#202020`, border `1px solid #2F2F2F`, `JetBrains Mono` tabular-nums): Total Tugas Selesai, Tugas Aktif, Rasio Selesai (%), ditambah breakdown jumlah tugas per kategori (`Kuliah`, `Coding`, `Harian`) berupa bar tipis minimalis.
-- **Pengaturan Data:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, tugas, catatan, preferensi). Tombol `Import Backup (.json)` memvalidasi struktur file sebelum menimpa data, dan hasilnya dikonfirmasi lewat toast tipis di kanan bawah (bukan `window.alert`).
+- **Pengaturan Data:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, tugas, catatan, preferensi). Tombol `Import Backup (.json)` memvalidasi struktur file sebelum menimpa data, dan hasilnya dikonfirmasi lewat toast tipis di kanan bawah (`#252525`, border `1px solid #2F2F2F`, durasi `5 detik`, bukan `window.alert`).
+- **Undo Toast & Notifikasi:** Toast notifikasi minimalis di pojok kanan bawah (`#252525`, border `1px solid #2F2F2F`, durasi `5 detik`) untuk konfirmasi ekspor/impor backup, pembaruan profil/validasi tautan, serta tombol `Batalkan` (Undo) setiap kali pengguna menghapus tugas satuan atau membersihkan semua tugas selesai di `Arsip Selesai`.
 
 ---
 

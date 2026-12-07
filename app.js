@@ -32,6 +32,7 @@
   const MAX_AVATAR_STORED_CHARS = 300000;
   const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
   const MAX_BACKUP_TASKS = 5000;
+  const TOAST_DURATION_MS = 5000;
 
   // =========================================
   // Profile Helpers (Validation & Normalization)
@@ -106,6 +107,7 @@
   let cmdSelectedIndex = 0;
   let calendarViewYear = new Date().getFullYear();
   let calendarViewMonth = new Date().getMonth();
+  let backupGeneration = 0;
 
   // =========================================
   // Local Date Helpers (Zero UTC Shift)
@@ -1270,17 +1272,57 @@
   }
 
   // =========================================
-  // Toast Notifications
+  // Toast Notifications & Undo
   // =========================================
-  function showToast(message, type = 'success') {
+  function clearAllToasts() {
+    dom.toastRegion.replaceChildren();
+  }
+
+  function showToast(message, optionsOrType = 'success') {
+    const opts = typeof optionsOrType === 'string' ? { type: optionsOrType } : optionsOrType || {};
+    const type = opts.type || 'success';
+    const actionLabel = typeof opts.actionLabel === 'string' ? opts.actionLabel : '';
+    const onAction = typeof opts.onAction === 'function' ? opts.onAction : null;
+    const duration = typeof opts.duration === 'number' ? opts.duration : TOAST_DURATION_MS;
+
     const toast = document.createElement('div');
     toast.className = `toast toast--${type}`;
     toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    toast.appendChild(type === 'error' ? iconAlertCircle(14) : iconCheckCircle(14));
+
+    if (type === 'error') toast.appendChild(iconAlertCircle(16));
+    else if (type === 'info') toast.appendChild(iconRotateCcw(16));
+    else toast.appendChild(iconCheckCircle(16));
 
     const text = document.createElement('span');
+    text.className = 'toast-message';
     text.textContent = message;
     toast.appendChild(text);
+
+    let dismissed = false;
+    let dismissTimer = null;
+
+    function dismiss() {
+      if (dismissed) return;
+      dismissed = true;
+      window.clearTimeout(dismissTimer);
+      toast.classList.remove('is-visible');
+      window.setTimeout(() => toast.remove(), 200);
+    }
+
+    if (actionLabel && onAction) {
+      let acted = false;
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'toast-action-btn';
+      actionBtn.textContent = actionLabel;
+      actionBtn.addEventListener('click', () => {
+        if (acted) return;
+        acted = true;
+        dismiss();
+        onAction();
+      });
+      toast.appendChild(actionBtn);
+    }
 
     dom.toastRegion.appendChild(toast);
     while (dom.toastRegion.children.length > 3) {
@@ -1288,10 +1330,7 @@
     }
 
     window.requestAnimationFrame(() => toast.classList.add('is-visible'));
-    window.setTimeout(() => {
-      toast.classList.remove('is-visible');
-      window.setTimeout(() => toast.remove(), 200);
-    }, 3200);
+    dismissTimer = window.setTimeout(dismiss, duration);
   }
 
   // =========================================
@@ -1533,16 +1572,60 @@
     const idx = state.tasks.findIndex((t) => t.id === taskId);
     if (idx === -1) return;
 
-    state.tasks.splice(idx, 1);
+    const [removed] = state.tasks.splice(idx, 1);
+    const snapshot = { ...removed };
+    const capturedGen = backupGeneration;
     saveState();
     renderAll();
+
+    showToast('Tugas dihapus.', {
+      type: 'info',
+      actionLabel: 'Batalkan',
+      onAction: () => {
+        if (backupGeneration !== capturedGen) return;
+        if (state.tasks.some((t) => t.id === snapshot.id)) return;
+        const restored = { ...snapshot };
+        if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+          restored.isPriority = false;
+        }
+        state.tasks.splice(Math.min(idx, state.tasks.length), 0, restored);
+        saveState();
+        renderAll();
+      },
+    });
   }
 
   function clearCompletedArchive() {
-    if (!state.tasks.some((t) => t.status === 'done')) return;
+    const removedEntries = [];
+    state.tasks.forEach((task, index) => {
+      if (task.status === 'done') {
+        removedEntries.push({ task: { ...task }, index });
+      }
+    });
+    if (removedEntries.length === 0) return;
+
+    const capturedGen = backupGeneration;
     state.tasks = state.tasks.filter((t) => t.status !== 'done');
     saveState();
     renderAll();
+
+    showToast(`${removedEntries.length} tugas selesai dibersihkan.`, {
+      type: 'info',
+      actionLabel: 'Batalkan',
+      onAction: () => {
+        if (backupGeneration !== capturedGen) return;
+        removedEntries.forEach(({ task, index }) => {
+          if (state.tasks.some((t) => t.id === task.id)) return;
+          const restored = { ...task };
+          if (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES) {
+            restored.isPriority = false;
+          }
+          state.tasks.splice(Math.min(index, state.tasks.length), 0, restored);
+        });
+        saveState();
+        renderAll();
+      },
+    });
   }
 
   function reorderTasks(sourceId, targetId, insertAfter) {
@@ -2678,6 +2761,8 @@
       closePopover();
       renderAll();
       flashSaveIndicator();
+      backupGeneration += 1;
+      clearAllToasts();
       showToast(`Backup diimpor: ${state.tasks.length} tugas dipulihkan.`);
     };
     reader.readAsText(file);

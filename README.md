@@ -5,7 +5,7 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 ## Fitur Utama
 
 - **Notion App Shell**
-  - Sidebar kiri (`240px`, dapat di-collapse/expand) berisi navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`), pemicu pencarian cepat, dan ringkasan progres mini.
+  - Sidebar kiri (`240px`, dapat di-collapse/expand) berisi blok profil mini di kiri atas, pemicu pencarian cepat, navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`, `Profil`), dan ringkasan progres mini.
   - Sticky topbar (`44px`) dengan breadcrumb halaman aktif, indikator auto-save (`Menyimpan...` / `Tersimpan`), serta toggle `Cover` dan `Full Width`.
   - Cover banner gelap minimalis (3 preset matte) yang dapat diganti saat hover, judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
 - **Prioritas Hari Ini (Callout Block)**
@@ -19,11 +19,12 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Catatan Kilat & Arsip Selesai**
   - Halaman dokumen catatan bergaya Notion dengan *auto-resize*, penghitung kata, dan *auto-save* ke `localStorage`.
   - Halaman `Arsip Selesai` untuk meninjau, mengembalikan, atau membersihkan tugas yang sudah selesai.
-- **Profil Pengguna & Backup Data**
-  - Blok profil di sidebar (avatar mini + nama) dan halaman `Profil` dengan avatar besar, nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi, serta tautan GitHub, LinkedIn, dan Website (hanya `http://` / `https://`).
+- **Halaman Profil, Backup/Restore JSON, dan Undo Toast**
+  - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
-  - Ringkasan aktivitas (tugas selesai, aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
-  - `Export Backup (.json)` dan `Import Backup (.json)` dengan validasi struktur file dan notifikasi toast.
+  - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
+  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state dan `Import Backup (.json)` untuk memulihkan data dengan validasi struktur file sebelum menimpa data.
+  - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas, berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat.
 
