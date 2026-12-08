@@ -2,7 +2,7 @@
 
 Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** yang ringan, bersih, responsif untuk Android/mobile maupun Desktop, dapat di-install sebagai **PWA (Progressive Web App)**, dan dibangun murni tanpa framework maupun proses build.
 
-**Live Demo:** https://adlisejati.github.io/iseng-aja/
+**Live Demo:** https://daily-workspace-beige.vercel.app/ (Vercel) · https://adlisejati.github.io/iseng-aja/ (GitHub Pages)
 
 ## Fitur Utama
 
@@ -12,17 +12,18 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Cover banner minimalis dengan **5 preset matte editorial** (`Graphite Grid`, `Slate Mist`, `Sage Dots`, `Terracotta Dune`, `Amber Linen`) atau gambar kustom unggahan lokal lengkap dengan posisi vertikal fokus (`Atas`, `Tengah`, `Bawah`), judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
 - **Custom Workspace Folder (Multi-Folder / Space)**
   - Bagian `Folders` pada Sidebar kiri dengan tampilan default `Semua Folder`, folder bawaan `Umum` (menjaga kompatibilitas penuh data lama), dan tombol `+ Folder Baru` dengan form inline minimalis.
-  - Setiap folder mendukung pilihan 6 ikon Lucide (`Folder`, `BookOpen`, `Briefcase`, `Code`, `Home`, `Layers`) dan 6 titik warna aksen matte.
+  - Setiap folder mendukung pilihan 6 ikon Lucide (`Folder`, `BookOpen`, `Briefcase`, `Code`, `Home`, `Layers`) dan 6 titik warna aksen matte atau **Custom Color Picker** (`<input type="color">` + kode Hex `#RRGGBB`).
   - Memilih folder menyaring `Daily Tasks`, `Catatan Kilat`, dan `Arsip Selesai` sesuai folder aktif, memperbarui header halaman & breadcrumb Topbar, serta otomatis memasukkan tugas/catatan baru ke folder aktif.
   - Menu opsi (`...`) pada item folder untuk **Ubah Nama / Ikon / Warna** secara inline atau **Hapus Folder** dengan konfirmasi inline (tugas di dalamnya otomatis dipindah ke `Umum` disertai Undo Toast 5 detik).
   - Pemilih folder terintegrasi di **Quick-Add Bar**, **Side Peek Drawer**, badge folder pada tampilan List/Board saat mode `Semua Folder`, serta daftar Folder di **Command Palette (`Ctrl + K`)**.
 - **Custom Background & Cover Gambar**
   - Kontrol **Cover** di Topbar dan bagian `Tampilan` di halaman **Profil** menyediakan unggah gambar lokal (`<input type="file" accept="image/*">`) untuk **Cover Banner** (dengan kontrol posisi vertikal `Atas`, `Tengah`, `Bawah` dan `Reset Cover`) serta **Background Workspace** global.
-  - Dilengkapi slider **Opasitas Overlay** (`55%–95%`, default `82%`) yang mengikuti warna dasar tema aktif (`Warm Dark`, `Midnight Slate`, `Warm Light`) serta tombol 1-klik `Hapus / Reset Background`.
+  - Dilengkapi slider **Opasitas Overlay** (`55%–95%`, default `82%`) yang mengikuti warna dasar tema aktif (`Warm Dark`, `Midnight Slate`, `OLED Black`, `Warm Light`) serta tombol 1-klik `Hapus / Reset Background`.
   - Gambar yang diunggah dikompres otomatis menggunakan HTML5 `<canvas>` (lebar maksimal `1440px`, format WebP/JPEG kualitas `0.78`) sebelum disimpan ke `localStorage`, dilengkapi penanganan aman `QuotaExceededError`.
-- **Sistem Tema & Aksen Warna**
-  - **3 Tema:** `Warm Dark`, `Midnight Slate`, dan `Warm Light` yang dapat diganti cepat dari Topbar maupun bagian `Tampilan` di halaman Profil dan tersimpan di `localStorage`.
-  - **5 Aksen Warna:** `Ocean Blue`, `Sage Green`, `Warm Amber`, `Terracotta`, dan `Muted Violet`, ditambah progress bar yang otomatis berubah hijau lembut (`#2D9D78`) saat progres mencapai `100%`.
+- **Sistem Tema, Aksen Bebas & Tint Sidebar**
+  - **4 Tema:** `Warm Dark`, `Midnight Slate`, `OLED Black` (hitam pekat `#000000` dengan permukaan `#0A0A0A`/`#121212` dan border halus `#1F1F1F` yang nyaman di layar AMOLED), serta `Warm Light`, tersimpan di `localStorage` dan JSON backup.
+  - **5 Preset Aksen + Custom Hex Color Picker:** Pilih dari 5 preset matte (`Ocean Blue`, `Sage Green`, `Warm Amber`, `Terracotta`, `Muted Violet`) ATAU bebas memilih warna lewat **Custom Color Picker** (`<input type="color">`) yang tersinkron dua arah dengan input kode Hex (`#RRGGBB`) dan tombol 1-klik `Reset Warna`. Warna kustom otomatis menghitung RGB dan luminansi relatif (`--accent-contrast` `#FFFFFF` atau `#191919`) agar teks tombol dan badge selalu terbaca tajam di semua tema.
+  - **Tint Aksen Sidebar (Opsional):** Toggle opsional `Tint Aksen Sidebar` di menu `Tampilan` (default nonaktif) yang memberi sapuan tipis (~4.5%) warna aksen aktif di latar sidebar. Progress bar tetap otomatis berubah hijau lembut (`#2D9D78`) saat progres mencapai `100%`.
 - **Prioritas Hari Ini (Callout Block)**
   - Maksimal `3/3` prioritas utama dengan baris ghost `+ Tambah prioritas` atau sematkan (*pin*) langsung dari daftar kegiatan.
   - Status `isPriority` otomatis dilepas saat tugas dicentang selesai atau diubah ke `Done`, disertai toast peringatan jika mencoba menyematkan melebihi kuota `3/3` dari Side Peek Drawer.
@@ -38,11 +39,11 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Mendukung pengulangan `Sekali`, `Harian`, `Mingguan`, dan `Bulanan` yang dapat diatur lewat **Quick-Add Bar** maupun **Side Peek Drawer** dengan badge `repeat` di tampilan List & Board.
   - Saat dicentang selesai, salinan selesai otomatis dicatat ke `Arsip Selesai` (agar progres harian tetap terhitung), sementara tugas aktif langsung dijadwalkan ulang ke tanggal berikutnya (`+1 hari` / `+7 hari` / `+1 bulan`) dengan status `To Do` & sub-tasks ter-reset, disertai Undo Toast 5 detik.
 - **Kategori Kustom (Custom Categories):**
-  - Tambah kategori baru (nama + 6 pilihan warna matte: `Biru`, `Hijau`, `Amber`, `Terakota`, `Ungu`, `Slate`), ubah nama/warna, dan hapus kategori secara inline lewat bagian `Kategori Tugas` di halaman `Profil` maupun langsung dari popover `Filter` / `Kategori`.
-  - Menghapus kategori memindahkan tugas terkait secara aman ke kategori default yang tersedia disertai Undo Toast 5 detik.
-- **Quick-Add Bar Pintar, Onboarding Bersih & Aksi Cepat:**
+  - Tambah kategori baru (nama + 6 pilihan warna matte: `Biru`, `Hijau`, `Amber`, `Terakota`, `Ungu`, `Slate` atau **Custom Color Picker** `<input type="color">` + kode Hex `#RRGGBB`), ubah nama/warna, dan hapus kategori secara inline lewat bagian `Kategori Tugas` di halaman `Profil` maupun langsung dari popover `Filter` / `Kategori`.
+  - Pengguna baru memulai dengan kategori dasar `Umum`, `Kerja`, dan `Pribadi` (sementara data/backup lama dengan `Kuliah`, `Coding`, `Harian` tetap kompatibel penuh). Menghapus kategori memindahkan tugas terkait secara aman ke kategori default yang tersedia disertai Undo Toast 5 detik.
+- **Default Workspace Bersih, Quick-Add Bar Pintar & Aksi Cepat:**
+  - Aplikasi terbuka bersih untuk pengguna baru (`tasks: []`, `quickNotes: []`, tanpa tugas/catatan contoh) dengan *empty-state* minimal dan ramah di `Daily Tasks` serta `Catatan Kilat` yang mengarahkan langsung ke Quick-Add Bar atau shortcut `N`.
   - Input tambah tugas cepat dengan chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, pilihan kategori kustom dinamis, pemilih `Folder`, dan pemilih `Pengulangan`).
-  - Banner tipis **Mulai Bersih (Hapus Data Contoh)** muncul di atas `Daily Tasks` selama data contoh bawaan masih ada (bisa dibersihkan 1-klik dengan Undo Toast atau ditutup permanen).
   - Tombol `Arsipkan Semua Selesai` pada toolbar List/Board serta tombol `Duplikat` di dalam Side Peek Drawer.
 - **Database Daftar Kegiatan (3 Tampilan)**
   - **List View:** Baris rapat dengan drag handle 6 titik untuk mengubah urutan, checkbox, edit teks inline, due date, badge status & kategori berbasis custom popover menu, serta aksi saat hover.
@@ -65,12 +66,12 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
   - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori dinamis) dihitung otomatis dari data tugas.
-  - **Backup/Restore JSON Pintar:** `Export Backup (.json)` menyimpan timestamp `lastBackupAt` beserta seluruh state (profil, folder, kategori, catatan terstruktur `quickNotes`, tugas dengan `folderId` & `recurrence`, cover/background kustom, tema, dan aksen warna), serta menampilkan pengingat halus jika belum pernah backup atau sudah lebih dari 7 hari. `Import Backup (.json)` tetap kompatibel mundur dengan backup v1/v2/v3 dan menyediakan dua pilihan di panel konfirmasi inline: **Gabungkan Data (Merge)** berdasarkan `id` atau **Timpa Semua Data**.
+  - **Backup/Restore JSON Pintar:** `Export Backup (.json)` menyimpan timestamp `lastBackupAt` beserta seluruh state (profil, folder & kategori beserta warna hex kustom, catatan terstruktur `quickNotes`, tugas dengan `folderId` & `recurrence`, cover/background kustom, tema termasuk `oled-black`, toggle tint sidebar, dan aksen warna/custom hex), serta menampilkan pengingat halus jika belum pernah backup atau sudah lebih dari 7 hari. `Import Backup (.json)` tetap kompatibel mundur dengan backup v1/v2/v3/v4 dan menyediakan dua pilihan di panel konfirmasi inline: **Gabungkan Data (Merge)** berdasarkan `id` atau **Timpa Semua Data**.
   - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
-  - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
+  - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `OLED Black`, `Warm Light`), mengubah preferensi tampilan termasuk `Tint Aksen Sidebar`, atau membuat tugas baru secara cepat melalui keyboard.
 - **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
-  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v5`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, registrasi seluruh modul `js/*.js`, serta parameter cache-busting `?v=5` untuk `style.css` dan `js/main.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v6`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, registrasi seluruh modul `js/*.js`, serta parameter cache-busting `?v=6` untuk `style.css` dan `js/main.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
   - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
@@ -86,18 +87,18 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 ## Struktur File
 
-- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=5`), entry point `<script type="module" src="js/main.js?v=5">`, dan ikon SVG inline bergaya Lucide.
-- `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, layer custom background/cover, dan layout responsif desktop/mobile.
+- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=6`), entry point `<script type="module" src="js/main.js?v=6">`, dan ikon SVG inline bergaya Lucide.
+- `style.css` — Design system berbasis CSS Custom Properties (`:root`), tema `Warm Dark`, `Midnight Slate`, `OLED Black`, dan `Warm Light`, custom scrollbar bertema, layer custom background/cover, dan layout responsif desktop/mobile.
 - `js/` — Arsitektur Vanilla ES Modules tanpa build tool/bundler:
-  - `js/constants.js` — Konstanta default (tema, aksen, cover, kategori default & 6 warna matte, opsi pengulangan, ikon folder, shortcut keyboard, schema version).
-  - `js/utils.js` — Helper tanggal/waktu & pengulangan bulanan, pembuat elemen DOM aman (`createEl` via `textContent`), SVG Lucide helper, dan viewport clamping popover.
-  - `js/state.js` — Manajemen state, migrasi & load/save `localStorage`, normalisasi data, kategori kustom, logika tugas berulang, undo stack, helper kompresi `<canvas>`, dan export/import backup JSON (Merge & Replace).
+  - `js/constants.js` — Konstanta default (4 tema termasuk `OLED Black`, aksen, cover, kategori dasar & 6 warna matte, opsi pengulangan, ikon folder, shortcut keyboard, schema version).
+  - `js/utils.js` — Helper tanggal/waktu & pengulangan bulanan, konversi Hex/RGB & kalkulasi kontras luminansi relatif otomatis, pembuat elemen DOM aman (`createEl` via `textContent`), SVG Lucide helper, dan viewport clamping popover.
+  - `js/state.js` — Manajemen state, migrasi & load/save `localStorage`, normalisasi data (termasuk custom hex & kompatibilitas mundur), kategori kustom, logika tugas berulang, undo stack, helper kompresi `<canvas>`, dan export/import backup JSON (Merge & Replace).
   - `js/folders.js` — Logika CRUD Custom Workspace Folder, penyaringan data per folder, dan pengelolaan Catatan Kilat (pin, checklist ringan, ubah jadi tugas).
   - `js/focus.js` — Logika Mode Fokus, Pomodoro timer, Web Audio API chime, notifikasi browser opt-in, dan pencatatan menit fokus harian.
-  - `js/render.js` — Fungsi render seluruh UI (Sidebar, Dashboard Statistik, List, Board, Calendar, Catatan Kilat, Arsip, Profil, Side Peek Drawer, Command Palette, Modal Shortcut).
+  - `js/render.js` — Fungsi render seluruh UI (Sidebar, Dashboard Statistik, List, Board, Calendar, Catatan Kilat, Arsip, Profil, Custom Color Pickers, Side Peek Drawer, Command Palette, Modal Shortcut).
   - `js/main.js` — Entry point inisialisasi, event delegation global, keyboard shortcuts, dan registrasi Service Worker.
 - `manifest.json` — Konfigurasi Web App Manifest untuk instalasi PWA di Android & Desktop.
-- `sw.js` — Service Worker ringan (`daily-workspace-v5`, Network-First + cache fallback untuk seluruh aset & modul ES) untuk dukungan offline.
+- `sw.js` — Service Worker ringan (`daily-workspace-v6`, Network-First + cache fallback untuk seluruh aset & modul ES) untuk dukungan offline.
 - `icons/` — Ikon aplikasi PWA (`icon.svg`, `icon-192.png`, `icon-512.png`).
 - `.nojekyll` — Penanda agar GitHub Pages menyajikan seluruh file statis langsung tanpa pemrosesan Jekyll.
 - `PRD.md` — Dokumen spesifikasi produk dan batasan ruang lingkup.
@@ -114,4 +115,4 @@ Seluruh data (profil, foto, tugas, sub-tasks, catatan, tema, dan aksen warna) ha
    python -m http.server 8765
    ```
    Lalu buka `http://localhost:8765` di browser.
-3. **GitHub Pages:** Dapat diakses langsung di https://adlisejati.github.io/iseng-aja/ atau aktifkan GitHub Pages pada branch `main` (root directory `/`) tanpa konfigurasi build tambahan.
+3. **Vercel / GitHub Pages:** Dapat diakses langsung di https://daily-workspace-beige.vercel.app/ atau https://adlisejati.github.io/iseng-aja/ tanpa konfigurasi build tambahan.

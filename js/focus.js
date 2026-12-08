@@ -8,6 +8,7 @@ import {
   formatTimerMMSS,
   getRecurrenceLabel,
   createCategoryPillContent,
+  applyCategoryPillStyle,
   iconCheck,
   iconPlay,
   iconPause,
@@ -397,7 +398,7 @@ export function renderFocusTaskSection() {
 
   const catPill = document.createElement('span');
   const catColor = getCategoryColorKey(activeTask.category);
-  catPill.className = `category-pill category-pill--color-${catColor}`;
+  applyCategoryPillStyle(catPill, catColor, state.theme);
   catPill.appendChild(createCategoryPillContent(activeTask.category));
   pills.appendChild(catPill);
 

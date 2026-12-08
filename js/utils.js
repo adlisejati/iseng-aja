@@ -4,6 +4,8 @@ import {
   RECURRENCE_OPTIONS,
   MONTHS_SHORT_ID,
   FOLDER_COLORS,
+  CATEGORY_COLORS,
+  DEFAULT_ACCENT_HEX,
 } from './constants.js';
 
 // =========================================
@@ -604,6 +606,16 @@ export function iconTag(size = 14) {
   );
 }
 
+export function iconSearch(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '11', cy: '11', r: '8' } },
+      { tag: 'line', attrs: { x1: '21', y1: '21', x2: '16.65', y2: '16.65' } },
+    ],
+    size
+  );
+}
+
 export function iconTasksDoc(size = 32) {
   const svg = createSvgIcon(
     [
@@ -641,12 +653,243 @@ export function createFolderIcon(iconKey, size = 16) {
   return iconFolder(size);
 }
 
+// =========================================
+// Color Math, Contrast & Dynamic Styles
+// =========================================
+export function normalizeHexColor(value) {
+  if (typeof value !== 'string') return null;
+  let cleaned = value.trim();
+  if (!cleaned) return null;
+  if (!cleaned.startsWith('#')) cleaned = `#${cleaned}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const [, r, g, b] = cleaned;
+    cleaned = `#${r}${r}${g}${g}${b}${b}`;
+  }
+  if (!/^#[0-9a-fA-F]{6}$/.test(cleaned)) return null;
+  return cleaned.toUpperCase();
+}
+
+export function isValidHexColor(value) {
+  return Boolean(normalizeHexColor(value));
+}
+
+export function hexToRgb(hex) {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return null;
+  return {
+    r: Number.parseInt(norm.slice(1, 3), 16),
+    g: Number.parseInt(norm.slice(3, 5), 16),
+    b: Number.parseInt(norm.slice(5, 7), 16),
+  };
+}
+
+export function rgbToHex(r, g, b) {
+  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+  const toHex = (n) => clamp(n).toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function mixRgb(rgbA, rgbB, weightA) {
+  const wA = Math.max(0, Math.min(1, weightA));
+  const wB = 1 - wA;
+  return {
+    r: rgbA.r * wA + rgbB.r * wB,
+    g: rgbA.g * wA + rgbB.g * wB,
+    b: rgbA.b * wA + rgbB.b * wB,
+  };
+}
+
+export function getRelativeLuminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  const linearize = (channel) => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
+}
+
+export function getContrastTextColor(hex) {
+  return getRelativeLuminance(hex) > 0.32 ? '#191919' : '#FFFFFF';
+}
+
+export function getReadableColorForSurface(hex, isLightTheme = false) {
+  let current = normalizeHexColor(hex);
+  if (!current) return isLightTheme ? '#37352F' : '#EFEFED';
+  let rgb = hexToRgb(current);
+  if (!rgb) return current;
+
+  if (isLightTheme) {
+    const darkAnchor = { r: 25, g: 25, b: 25 };
+    for (let i = 0; i < 8 && getRelativeLuminance(current) > 0.30; i += 1) {
+      rgb = mixRgb(rgb, darkAnchor, 0.82);
+      current = rgbToHex(rgb.r, rgb.g, rgb.b);
+    }
+  } else {
+    const lightAnchor = { r: 245, g: 245, b: 245 };
+    for (let i = 0; i < 8 && getRelativeLuminance(current) < 0.22; i += 1) {
+      rgb = mixRgb(rgb, lightAnchor, 0.80);
+      current = rgbToHex(rgb.r, rgb.g, rgb.b);
+    }
+  }
+  return current;
+}
+
+export function computeAccentTokens(hex) {
+  const norm = normalizeHexColor(hex) || DEFAULT_ACCENT_HEX;
+  const rgb = hexToRgb(norm);
+  const lum = getRelativeLuminance(norm);
+  const hoverRgb =
+    lum <= 0.12
+      ? mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.84)
+      : mixRgb(rgb, { r: 0, g: 0, b: 0 }, 0.86);
+
+  return {
+    hex: norm,
+    rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`,
+    hover: rgbToHex(hoverRgb.r, hoverRgb.g, hoverRgb.b),
+    soft: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`,
+    contrast: getContrastTextColor(norm),
+    textDark: getReadableColorForSurface(norm, false),
+    textLight: getReadableColorForSurface(norm, true),
+  };
+}
+
+export function isPresetFolderColor(color) {
+  return FOLDER_COLORS.some((c) => c.key === color);
+}
+
+export function normalizeFolderColor(color, fallback = 'slate') {
+  if (isPresetFolderColor(color)) return color;
+  return normalizeHexColor(color) || fallback;
+}
+
+export function isPresetCategoryColor(color) {
+  return CATEGORY_COLORS.some((c) => c.key === color);
+}
+
+export function normalizeCategoryColor(color, fallback = 'slate') {
+  if (isPresetCategoryColor(color)) return color;
+  return normalizeHexColor(color) || fallback;
+}
+
+export function applyFolderDotStyle(el, colorValue) {
+  if (!el) return;
+  if (isPresetFolderColor(colorValue)) {
+    el.className = `folder-color-dot folder-dot--${colorValue}`;
+    el.style.backgroundColor = '';
+    return;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    el.className = 'folder-color-dot';
+    el.style.backgroundColor = hex;
+    return;
+  }
+  el.className = 'folder-color-dot folder-dot--slate';
+  el.style.backgroundColor = '';
+}
+
 export function createFolderDot(colorKey) {
-  const safeColor = FOLDER_COLORS.some((c) => c.key === colorKey) ? colorKey : 'slate';
-  return createEl('span', {
-    className: `folder-color-dot folder-dot--${safeColor}`,
+  const dot = createEl('span', {
+    className: 'folder-color-dot',
     attrs: { 'aria-hidden': 'true' },
   });
+  applyFolderDotStyle(dot, colorKey);
+  return dot;
+}
+
+export function applyCategoryPillStyle(el, colorValue, theme = 'warm-dark', extraClass = '') {
+  if (!el) return;
+  const suffix = extraClass ? ` ${extraClass}` : '';
+  if (isPresetCategoryColor(colorValue)) {
+    el.className = `category-pill category-pill--color-${colorValue}${suffix}`;
+    el.style.color = '';
+    el.style.backgroundColor = '';
+    return;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    const isLight = theme === 'warm-light';
+    const readable = getReadableColorForSurface(hex, isLight);
+    const rgb = hexToRgb(readable);
+    el.className = `category-pill category-pill--custom${suffix}`;
+    el.style.color = readable;
+    el.style.backgroundColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isLight ? 0.15 : 0.17})`;
+    return;
+  }
+  el.className = `category-pill category-pill--color-slate${suffix}`;
+  el.style.color = '';
+  el.style.backgroundColor = '';
+}
+
+export function applyCategoryDotStyle(el, colorValue, theme = 'warm-dark', baseClass = 'cal-cat-dot') {
+  if (!el) return;
+  if (isPresetCategoryColor(colorValue)) {
+    el.className = `${baseClass} ${baseClass}--color-${colorValue}`;
+    el.style.backgroundColor = '';
+    return;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    el.className = baseClass;
+    el.style.backgroundColor = getReadableColorForSurface(hex, theme === 'warm-light');
+    return;
+  }
+  el.className = `${baseClass} ${baseClass}--color-slate`;
+  el.style.backgroundColor = '';
+}
+
+export function applyCategoryBarStyle(el, colorValue, theme = 'warm-dark', baseClass = 'cat-bar-fill') {
+  if (!el) return;
+  if (isPresetCategoryColor(colorValue)) {
+    el.className = `${baseClass} cat-bar-fill--color-${colorValue}`;
+    el.style.backgroundColor = '';
+    return;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    el.className = baseClass;
+    el.style.backgroundColor = getReadableColorForSurface(hex, theme === 'warm-light');
+    return;
+  }
+  el.className = `${baseClass} cat-bar-fill--color-slate`;
+  el.style.backgroundColor = '';
+}
+
+export function applyCategoryQuickChipStyle(btn, dotEl, colorValue, isActive, theme = 'warm-dark') {
+  if (!btn) return;
+  if (isPresetCategoryColor(colorValue)) {
+    btn.className = `quick-chip quick-chip--cat-color-${colorValue}${isActive ? ' is-active' : ''}`;
+    btn.style.backgroundColor = '';
+    btn.style.borderColor = '';
+    btn.style.color = '';
+    if (dotEl) dotEl.style.backgroundColor = '';
+    return;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    const isLight = theme === 'warm-light';
+    const readable = getReadableColorForSurface(hex, isLight);
+    const rgb = hexToRgb(readable);
+    btn.className = `quick-chip${isActive ? ' is-active' : ''}`;
+    if (dotEl) dotEl.style.backgroundColor = readable;
+    if (isActive) {
+      btn.style.backgroundColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isLight ? 0.15 : 0.18})`;
+      btn.style.borderColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)`;
+      btn.style.color = readable;
+    } else {
+      btn.style.backgroundColor = '';
+      btn.style.borderColor = '';
+      btn.style.color = '';
+    }
+    return;
+  }
+  btn.className = `quick-chip quick-chip--cat-color-slate${isActive ? ' is-active' : ''}`;
+  btn.style.backgroundColor = '';
+  btn.style.borderColor = '';
+  btn.style.color = '';
+  if (dotEl) dotEl.style.backgroundColor = '';
 }
 
 // =========================================

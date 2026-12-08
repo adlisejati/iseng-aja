@@ -2,7 +2,6 @@ import {
   DEFAULT_FOLDER_ID,
   MAX_FOLDERS,
   FOLDER_ICONS,
-  FOLDER_COLORS,
   MAX_QUICK_NOTES,
   MAX_NOTE_CHECKLIST_ITEMS,
 } from './constants.js';
@@ -12,6 +11,7 @@ import {
   isTaskOverdue,
   formatTimeHHMM,
   autoResizeTextarea,
+  normalizeFolderColor,
 } from './utils.js';
 import {
   dom,
@@ -241,9 +241,11 @@ export function refreshNotesPageMetaCounters() {
     const txt = (n.content || '').trim();
     return acc + (txt ? txt.split(/\s+/).length : 0);
   }, 0);
-  const latestUpdate = scoped.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0) || Date.now();
+  const latestUpdate = scoped.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0);
   if (dom.notesWordCount) dom.notesWordCount.textContent = `${totalWords} kata`;
-  if (dom.notesUpdatedAt) dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
+  if (dom.notesUpdatedAt) {
+    dom.notesUpdatedAt.textContent = latestUpdate > 0 ? formatTimeHHMM(latestUpdate) : 'Belum ada catatan';
+  }
 }
 
 export function createQuickNote({ folderId = null, title = '', content = '' } = {}) {
@@ -532,7 +534,7 @@ export function createFolder({ name, icon, color }) {
   }
 
   const validIcon = FOLDER_ICONS.some((i) => i.key === icon) ? icon : 'folder';
-  const validColor = FOLDER_COLORS.some((c) => c.key === color) ? color : 'ocean';
+  const validColor = normalizeFolderColor(color, 'ocean');
   const newFolder = {
     id: `fld_${generateId().slice(0, 12)}`,
     name: cleanedName,
@@ -568,7 +570,8 @@ export function updateFolder(folderId, { name, icon, color }) {
 
   folder.name = cleanedName;
   if (FOLDER_ICONS.some((i) => i.key === icon)) folder.icon = icon;
-  if (FOLDER_COLORS.some((c) => c.key === color)) folder.color = color;
+  const validColor = normalizeFolderColor(color, '');
+  if (validColor) folder.color = validColor;
   ui.folderUiState.editingId = null;
   saveState();
   hooks.renderAll();

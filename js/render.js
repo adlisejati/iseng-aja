@@ -13,6 +13,8 @@ import {
   DAY_STATUSES,
   COVER_PRESETS,
   THEMES,
+  DEFAULT_ACCENT_KEY,
+  DEFAULT_ACCENT_HEX,
   ACCENTS,
   SORT_MODES,
   MONTHS_FULL_ID,
@@ -36,6 +38,15 @@ import {
   resolveQuickDueDate,
   getRecurrenceLabel,
   createCategoryPillContent,
+  normalizeHexColor,
+  computeAccentTokens,
+  isPresetFolderColor,
+  isPresetCategoryColor,
+  applyFolderDotStyle,
+  applyCategoryPillStyle,
+  applyCategoryDotStyle,
+  applyCategoryBarStyle,
+  applyCategoryQuickChipStyle,
   clampPopoverPosition,
   iconCheck,
   iconPlus,
@@ -62,6 +73,7 @@ import {
   iconRepeat,
   iconX,
   iconTag,
+  iconSearch,
   iconTasksDoc,
   iconNotesDoc,
   createFolderIcon,
@@ -77,6 +89,9 @@ import {
   getTodayFocusStats,
   setTheme,
   setAccent,
+  setCustomAccentColor,
+  resetAccentColor,
+  setSidebarAccentTint,
   setCoverPreset,
   setCoverPosition,
   resetCoverImage,
@@ -101,7 +116,6 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
-  hasStarterData,
   exportBackup,
 } from './state.js';
 import {
@@ -261,7 +275,7 @@ export function createCategoryPillBtn(task) {
   const color = getCategoryColorKey(task.category);
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `category-pill category-pill--color-${color}`;
+  applyCategoryPillStyle(btn, color, state.theme);
   btn.dataset.action = 'open-category-popover';
   btn.title = 'Ubah kategori';
   btn.appendChild(createCategoryPillContent(task.category));
@@ -511,7 +525,7 @@ export function createCalendarTaskCard(task) {
 
   const dot = document.createElement('span');
   const catColor = getCategoryColorKey(task.category);
-  dot.className = `cal-cat-dot cal-cat-dot--color-${catColor}`;
+  applyCategoryDotStyle(dot, catColor, state.theme, 'cal-cat-dot');
   dot.title = task.category;
   card.appendChild(dot);
 
@@ -521,9 +535,27 @@ export function createCalendarTaskCard(task) {
 // =========================================
 // Shell, Theme, Cover/Background & Routing
 // =========================================
+export function getActiveAccentHex() {
+  if (state.customAccentColor) {
+    const norm = normalizeHexColor(state.customAccentColor);
+    if (norm) return norm;
+  }
+  const foundAccent = ACCENTS.find((a) => a.key === state.accent);
+  return foundAccent ? foundAccent.hex : DEFAULT_ACCENT_HEX;
+}
+
 export function applyThemeAndAccent() {
   document.documentElement.dataset.theme = state.theme;
-  document.documentElement.dataset.accent = state.accent;
+  document.documentElement.dataset.accent = state.customAccentColor ? 'custom' : state.accent;
+  const tokens = computeAccentTokens(getActiveAccentHex());
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--accent', tokens.hex);
+  rootStyle.setProperty('--accent-rgb', tokens.rgb);
+  rootStyle.setProperty('--accent-hover', tokens.hover);
+  rootStyle.setProperty('--accent-soft', tokens.soft);
+  rootStyle.setProperty('--accent-contrast', tokens.contrast);
+  rootStyle.setProperty('--accent-text', state.theme === 'warm-light' ? tokens.textLight : tokens.textDark);
+
   const foundTheme = THEMES.find((t) => t.key === state.theme);
   dom.themeSwitcherLabel.textContent = foundTheme ? foundTheme.label : 'Warm Dark';
   const metaTheme = document.getElementById('meta-theme-color');
@@ -560,6 +592,7 @@ export function renderShellPreferences() {
   dom.appShell.classList.toggle('is-sidebar-collapsed', state.sidebarCollapsed);
   dom.appShell.classList.toggle('is-full-width', state.fullWidth);
   dom.appShell.classList.toggle('is-cover-hidden', !state.coverVisible);
+  dom.appShell.classList.toggle('has-sidebar-accent-tint', Boolean(state.sidebarAccentTint));
 
   dom.toggleCoverBtn.classList.toggle('is-active', state.coverVisible || Boolean(state.bgCustomImage));
 
@@ -637,7 +670,7 @@ export function renderPageRouting() {
   if (dom.breadcrumbFolderWrap) {
     if (isFolderScoped && activeFolder) {
       dom.breadcrumbFolderWrap.hidden = false;
-      dom.breadcrumbFolderDot.className = `folder-color-dot folder-dot--${activeFolder.color}`;
+      applyFolderDotStyle(dom.breadcrumbFolderDot, activeFolder.color);
       dom.breadcrumbFolder.textContent = activeFolder.name;
     } else {
       dom.breadcrumbFolderWrap.hidden = true;
@@ -704,11 +737,6 @@ export function renderPageRouting() {
   } else if (state.activePage === 'tasks' && dom.inlineNotesEditor) {
     window.requestAnimationFrame(() => autoResizeTextarea(dom.inlineNotesEditor, 110));
   }
-}
-
-export function renderStarterBanner() {
-  if (!dom.starterOnboardingBanner) return;
-  dom.starterOnboardingBanner.hidden = !hasStarterData();
 }
 
 export function renderStatsAndProperties() {
@@ -822,7 +850,7 @@ export function renderDashboardStats() {
     top.className = 'dash-cat-top';
 
     const pill = document.createElement('span');
-    pill.className = `category-pill category-pill--color-${catObj.color}`;
+    applyCategoryPillStyle(pill, catObj.color, state.theme);
     pill.appendChild(createCategoryPillContent(cat));
 
     const counts = document.createElement('span');
@@ -835,7 +863,7 @@ export function renderDashboardStats() {
     const track = document.createElement('div');
     track.className = 'dash-cat-track';
     const fill = document.createElement('div');
-    fill.className = `dash-cat-fill cat-bar-fill--color-${catObj.color}`;
+    applyCategoryBarStyle(fill, catObj.color, state.theme, 'dash-cat-fill');
     fill.style.width = `${catPct}%`;
     track.appendChild(fill);
 
@@ -930,8 +958,8 @@ export function renderDatabase() {
   const filterDesc = filtersActive
     ? getActiveFilterDescription()
     : activeFolder
-      ? `Folder "${activeFolder.name}" belum memiliki kegiatan. Klik New atau tekan N untuk menambahkan.`
-      : 'Klik tombol New atau tekan N untuk menambahkan tugas pertama.';
+      ? `Folder "${activeFolder.name}" masih kosong. Ketik di Quick-Add Bar di atas atau tekan shortcut N untuk menambah tugas.`
+      : 'Ketik tugas pertama di Quick-Add Bar di atas atau tekan shortcut N di keyboard.';
 
   dom.dbTaskList.classList.toggle('is-sorted', disableDrag);
   dom.dbTaskList.replaceChildren();
@@ -940,11 +968,19 @@ export function renderDatabase() {
   });
   dom.listEmptyState.hidden = !isEmpty;
   if (isEmpty) {
+    if (dom.listEmptyIcon) {
+      dom.listEmptyIcon.replaceChildren(filtersActive ? iconSearch(16) : iconCheckSquare(16));
+    }
     dom.listEmptyTitle.textContent = filtersActive
       ? 'Tidak ada kegiatan yang cocok'
-      : 'Belum ada kegiatan';
+      : activeFolder
+        ? `Folder "${activeFolder.name}" masih kosong`
+        : 'Workspace siap digunakan';
     dom.listEmptyDesc.textContent = filterDesc;
     dom.listResetFilterBtn.hidden = !filtersActive;
+    if (dom.listEmptyQuickAddBtn) {
+      dom.listEmptyQuickAddBtn.hidden = filtersActive;
+    }
   }
 
   const groups = {
@@ -1387,9 +1423,11 @@ export function renderNotes() {
     const txt = (n.content || '').trim();
     return acc + (txt ? txt.split(/\s+/).length : 0);
   }, 0);
-  const latestUpdate = scopedNotes.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0) || Date.now();
+  const latestUpdate = scopedNotes.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0);
   if (dom.notesWordCount) dom.notesWordCount.textContent = `${totalWords} kata`;
-  if (dom.notesUpdatedAt) dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
+  if (dom.notesUpdatedAt) {
+    dom.notesUpdatedAt.textContent = latestUpdate > 0 ? formatTimeHHMM(latestUpdate) : 'Belum ada catatan';
+  }
 
   if (!dom.notesCardsList) return;
 
@@ -1406,22 +1444,31 @@ export function renderNotes() {
 
   dom.notesCardsList.replaceChildren();
   if (scopedNotes.length === 0) {
+    const activeFolder = getActiveFolder();
     const emptyBox = document.createElement('div');
     emptyBox.className = 'db-empty-state notes-empty-state';
+    const emptyIcon = document.createElement('div');
+    emptyIcon.className = 'db-empty-icon';
+    emptyIcon.setAttribute('aria-hidden', 'true');
+    emptyIcon.appendChild(iconFile(16));
     const emptyTitle = document.createElement('p');
     emptyTitle.className = 'db-empty-title';
-    emptyTitle.textContent = 'Belum ada catatan pada folder ini';
+    emptyTitle.textContent = activeFolder
+      ? `Belum ada catatan di "${activeFolder.name}"`
+      : 'Belum ada catatan kilat';
     const emptyDesc = document.createElement('p');
     emptyDesc.className = 'db-empty-desc';
-    emptyDesc.textContent = 'Buat catatan cepat dengan checklist ringan atau ubah langsung menjadi tugas.';
+    emptyDesc.textContent =
+      'Tulis ide singkat, poin rapat, atau checklist ringan, lalu ubah menjadi tugas kapan saja.';
     const createBtn = document.createElement('button');
     createBtn.type = 'button';
-    createBtn.className = 'btn-notion-new';
+    createBtn.className = 'btn-notion-new db-empty-action-btn';
     createBtn.dataset.noteAction = 'create-first-note';
-    createBtn.appendChild(iconPlus(14));
+    createBtn.appendChild(iconPlus(16));
     const cSpan = document.createElement('span');
     cSpan.textContent = 'Buat Catatan Pertama';
     createBtn.appendChild(cSpan);
+    emptyBox.appendChild(emptyIcon);
     emptyBox.appendChild(emptyTitle);
     emptyBox.appendChild(emptyDesc);
     emptyBox.appendChild(createBtn);
@@ -1465,7 +1512,9 @@ export function buildFolderInlineForm({ initialName, initialIcon, initialColor, 
   form.className = 'folder-inline-form';
 
   let selectedIcon = FOLDER_ICONS.some((i) => i.key === initialIcon) ? initialIcon : 'folder';
-  let selectedColor = FOLDER_COLORS.some((c) => c.key === initialColor) ? initialColor : 'ocean';
+  let selectedColor = isPresetFolderColor(initialColor)
+    ? initialColor
+    : normalizeHexColor(initialColor) || 'ocean';
 
   const input = document.createElement('input');
   input.type = 'text';
@@ -1515,12 +1564,45 @@ export function buildFolderInlineForm({ initialName, initialIcon, initialColor, 
   colorRow.setAttribute('role', 'radiogroup');
   colorRow.setAttribute('aria-label', 'Pilih warna folder');
 
+  const initialCustomHex = normalizeHexColor(selectedColor) || '#5B9BE0';
+  const customGroup = document.createElement('div');
+  customGroup.className = 'inline-custom-color-group';
+
+  const customWrap = document.createElement('label');
+  customWrap.className = 'inline-color-picker-wrap';
+  customWrap.title = 'Warna kustom folder';
+
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color';
+  colorInput.className = 'inline-color-picker';
+  colorInput.value = initialCustomHex.toLowerCase();
+  colorInput.setAttribute('aria-label', 'Pilih warna kustom folder');
+  customWrap.appendChild(colorInput);
+
+  const hexInput = document.createElement('input');
+  hexInput.type = 'text';
+  hexInput.className = 'inline-hex-input mono';
+  hexInput.maxLength = 7;
+  hexInput.placeholder = '#5B9BE0';
+  hexInput.value = normalizeHexColor(selectedColor) || '';
+  hexInput.autocomplete = 'off';
+  hexInput.spellcheck = false;
+  hexInput.setAttribute('aria-label', 'Kode Hex warna folder');
+
   function syncColorButtons() {
     colorRow.querySelectorAll('.folder-color-choice').forEach((btn) => {
       const active = btn.dataset.colorChoice === selectedColor;
       btn.classList.toggle('is-selected', active);
       btn.setAttribute('aria-checked', String(active));
     });
+    const activeHex = normalizeHexColor(selectedColor);
+    customWrap.classList.toggle('is-selected', Boolean(activeHex));
+    if (activeHex) {
+      colorInput.value = activeHex.toLowerCase();
+      if (document.activeElement !== hexInput) {
+        hexInput.value = activeHex;
+      }
+    }
   }
 
   FOLDER_COLORS.forEach((col) => {
@@ -1535,14 +1617,57 @@ export function buildFolderInlineForm({ initialName, initialIcon, initialColor, 
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       selectedColor = col.key;
+      hexInput.value = '';
       syncColorButtons();
     });
     colorRow.appendChild(btn);
   });
+
+  colorInput.addEventListener('click', (e) => e.stopPropagation());
+  colorInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(colorInput.value);
+    if (norm) {
+      selectedColor = norm;
+      hexInput.value = norm;
+      syncColorButtons();
+    }
+  });
+
+  hexInput.addEventListener('click', (e) => e.stopPropagation());
+  hexInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(hexInput.value);
+    if (norm) {
+      selectedColor = norm;
+      colorInput.value = norm.toLowerCase();
+      syncColorButtons();
+    }
+  });
+  hexInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const typedHex = normalizeHexColor(hexInput.value);
+      if (typedHex) selectedColor = typedHex;
+      onSubmit({
+        name: input.value,
+        icon: selectedIcon,
+        color: selectedColor,
+      });
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  });
+
+  customGroup.appendChild(customWrap);
+  customGroup.appendChild(hexInput);
   syncColorButtons();
 
   pickerRow.appendChild(iconGrid);
   pickerRow.appendChild(colorRow);
+  pickerRow.appendChild(customGroup);
 
   const actions = document.createElement('div');
   actions.className = 'folder-inline-actions';
@@ -1562,6 +1687,8 @@ export function buildFolderInlineForm({ initialName, initialIcon, initialColor, 
   saveBtn.textContent = submitLabel || 'Simpan';
   saveBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    const typedHex = normalizeHexColor(hexInput.value);
+    if (typedHex) selectedColor = typedHex;
     onSubmit({
       name: input.value,
       icon: selectedIcon,
@@ -1572,6 +1699,8 @@ export function buildFolderInlineForm({ initialName, initialIcon, initialColor, 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      const typedHex = normalizeHexColor(hexInput.value);
+      if (typedHex) selectedColor = typedHex;
       onSubmit({
         name: input.value,
         icon: selectedIcon,
@@ -2000,6 +2129,176 @@ export function buildBgControlsDOM(container) {
   container.appendChild(actionsRow);
 }
 
+export function syncAccentControlsContainer(wrap) {
+  if (!wrap) return;
+  const activeHex = getActiveAccentHex();
+  const isCustom = Boolean(state.customAccentColor);
+  const isDefault = !isCustom && state.accent === DEFAULT_ACCENT_KEY;
+
+  wrap.querySelectorAll('.accent-option[data-accent-preset]').forEach((btn) => {
+    const active = !isCustom && btn.dataset.accentPreset === state.accent;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+
+  const colorInput = wrap.querySelector('[data-accent-color-input]');
+  if (colorInput) {
+    colorInput.value = activeHex.toLowerCase();
+    const swatchWrap = colorInput.closest('.color-swatch-picker');
+    if (swatchWrap) swatchWrap.classList.toggle('is-active', isCustom);
+  }
+
+  const hexInput = wrap.querySelector('[data-accent-hex-input]');
+  if (hexInput && document.activeElement !== hexInput) {
+    hexInput.value = activeHex;
+  }
+
+  const resetBtn = wrap.querySelector('[data-accent-reset]');
+  if (resetBtn) {
+    resetBtn.disabled = isDefault;
+  }
+}
+
+export function syncAccentControlsUI() {
+  document.querySelectorAll('[data-accent-controls]').forEach((wrap) => {
+    syncAccentControlsContainer(wrap);
+  });
+}
+
+export function buildAccentControlsDOM(container, { compact = false, sourceKey = 'profile' } = {}) {
+  container.replaceChildren();
+  container.dataset.accentControls = sourceKey;
+
+  const presetsRow = document.createElement('div');
+  presetsRow.className = 'accent-presets-row';
+  presetsRow.setAttribute('role', 'radiogroup');
+  presetsRow.setAttribute('aria-label', 'Preset warna aksen');
+
+  ACCENTS.forEach((a) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'accent-option';
+    btn.dataset.accentPreset = a.key;
+    btn.setAttribute('role', 'radio');
+    btn.title = `${a.label} (${a.hex})`;
+    btn.setAttribute('aria-label', a.label);
+
+    const dot = document.createElement('span');
+    dot.className = 'accent-dot';
+    dot.style.backgroundColor = a.hex;
+    btn.appendChild(dot);
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setAccent(a.key);
+    });
+    presetsRow.appendChild(btn);
+  });
+
+  const customRow = document.createElement('div');
+  customRow.className = `accent-custom-row${compact ? ' is-compact' : ''}`;
+
+  const pickerLabel = document.createElement('label');
+  pickerLabel.className = 'color-swatch-picker';
+  pickerLabel.title = 'Pilih warna aksen kustom';
+
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color';
+  colorInput.className = 'color-picker-input';
+  colorInput.dataset.accentColorInput = 'true';
+  colorInput.setAttribute('aria-label', 'Pilih warna aksen kustom');
+  pickerLabel.appendChild(colorInput);
+
+  const hexInput = document.createElement('input');
+  hexInput.type = 'text';
+  hexInput.className = 'hex-color-input mono';
+  hexInput.dataset.accentHexInput = 'true';
+  hexInput.maxLength = 7;
+  hexInput.placeholder = DEFAULT_ACCENT_HEX;
+  hexInput.autocomplete = 'off';
+  hexInput.spellcheck = false;
+  hexInput.setAttribute('aria-label', 'Kode Hex warna aksen');
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'btn-outline accent-reset-btn';
+  resetBtn.dataset.accentReset = 'true';
+  resetBtn.title = 'Reset ke Ocean Blue (#2383E2)';
+  resetBtn.appendChild(iconRotateCcw(12));
+  const resetSpan = document.createElement('span');
+  resetSpan.textContent = 'Reset Warna';
+  resetBtn.appendChild(resetSpan);
+
+  colorInput.addEventListener('click', (e) => e.stopPropagation());
+  colorInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(colorInput.value);
+    if (norm) {
+      hexInput.value = norm;
+      setCustomAccentColor(norm, false);
+    }
+  });
+  colorInput.addEventListener('change', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(colorInput.value);
+    if (norm) {
+      hexInput.value = norm;
+      setCustomAccentColor(norm, true);
+    }
+  });
+
+  hexInput.addEventListener('click', (e) => e.stopPropagation());
+  hexInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const raw = hexInput.value.trim();
+    if (/^#?[0-9a-fA-F]{6}$/.test(raw)) {
+      const norm = normalizeHexColor(raw);
+      if (norm) {
+        colorInput.value = norm.toLowerCase();
+        setCustomAccentColor(norm, false);
+      }
+    }
+  });
+  hexInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      hexInput.blur();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      hexInput.value = getActiveAccentHex();
+      hexInput.blur();
+    }
+  });
+  hexInput.addEventListener('change', () => {
+    const norm = normalizeHexColor(hexInput.value);
+    if (norm) {
+      hexInput.value = norm;
+      setCustomAccentColor(norm, true);
+    } else {
+      hexInput.value = getActiveAccentHex();
+      showToast('Format warna harus Hex valid (contoh: #2383E2).', 'warning');
+    }
+  });
+  hexInput.addEventListener('blur', () => {
+    const norm = normalizeHexColor(hexInput.value);
+    hexInput.value = norm || getActiveAccentHex();
+  });
+
+  resetBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetAccentColor();
+  });
+
+  customRow.appendChild(pickerLabel);
+  customRow.appendChild(hexInput);
+  customRow.appendChild(resetBtn);
+
+  container.appendChild(presetsRow);
+  container.appendChild(customRow);
+  syncAccentControlsContainer(container);
+}
+
 export function renderProfileAppearance() {
   if (!dom.profileThemeOptions || !dom.profileAccentOptions) return;
 
@@ -2025,24 +2324,11 @@ export function renderProfileAppearance() {
     dom.profileThemeOptions.appendChild(btn);
   });
 
-  dom.profileAccentOptions.replaceChildren();
-  ACCENTS.forEach((a) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `accent-option${state.accent === a.key ? ' is-active' : ''}`;
-    btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-checked', String(state.accent === a.key));
-    btn.title = a.label;
-    btn.setAttribute('aria-label', a.label);
+  buildAccentControlsDOM(dom.profileAccentOptions, { compact: false, sourceKey: 'profile' });
 
-    const dot = document.createElement('span');
-    dot.className = 'accent-dot';
-    dot.style.backgroundColor = a.hex;
-    btn.appendChild(dot);
-
-    btn.addEventListener('click', () => setAccent(a.key));
-    dom.profileAccentOptions.appendChild(btn);
-  });
+  if (dom.profileSidebarTintToggle) {
+    dom.profileSidebarTintToggle.setAttribute('aria-checked', String(Boolean(state.sidebarAccentTint)));
+  }
 
   if (dom.profileCoverControls) {
     buildCoverControlsDOM(dom.profileCoverControls, { compact: false });
@@ -2100,13 +2386,13 @@ export function renderProfile() {
     row.className = 'cat-bar-row';
 
     const pill = document.createElement('span');
-    pill.className = `category-pill category-pill--color-${catObj.color}`;
+    applyCategoryPillStyle(pill, catObj.color, state.theme);
     pill.appendChild(createCategoryPillContent(cat));
 
     const track = document.createElement('div');
     track.className = 'cat-bar-track';
     const fill = document.createElement('div');
-    fill.className = `cat-bar-fill cat-bar-fill--color-${catObj.color}`;
+    applyCategoryBarStyle(fill, catObj.color, state.theme, 'cat-bar-fill');
     fill.style.width = `${total === 0 ? 0 : Math.round((catTasks.length / total) * 100)}%`;
     track.appendChild(fill);
 
@@ -2130,7 +2416,9 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
   const form = document.createElement('div');
   form.className = 'cat-inline-form';
 
-  let selectedColor = CATEGORY_COLORS.some((c) => c.key === initialColor) ? initialColor : 'ocean';
+  let selectedColor = isPresetCategoryColor(initialColor)
+    ? initialColor
+    : normalizeHexColor(initialColor) || 'ocean';
 
   const input = document.createElement('input');
   input.type = 'text';
@@ -2141,10 +2429,38 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
   input.autocomplete = 'off';
   input.setAttribute('aria-label', 'Nama kategori');
 
+  const colorPickerWrap = document.createElement('div');
+  colorPickerWrap.className = 'folder-picker-row';
+
   const colorRow = document.createElement('div');
   colorRow.className = 'folder-color-row';
   colorRow.setAttribute('role', 'radiogroup');
   colorRow.setAttribute('aria-label', 'Pilih warna kategori');
+
+  const initialCustomHex = normalizeHexColor(selectedColor) || '#2383E2';
+  const customGroup = document.createElement('div');
+  customGroup.className = 'inline-custom-color-group';
+
+  const customWrap = document.createElement('label');
+  customWrap.className = 'inline-color-picker-wrap';
+  customWrap.title = 'Warna kustom kategori';
+
+  const colorInput = document.createElement('input');
+  colorInput.type = 'color';
+  colorInput.className = 'inline-color-picker';
+  colorInput.value = initialCustomHex.toLowerCase();
+  colorInput.setAttribute('aria-label', 'Pilih warna kustom kategori');
+  customWrap.appendChild(colorInput);
+
+  const hexInput = document.createElement('input');
+  hexInput.type = 'text';
+  hexInput.className = 'inline-hex-input mono';
+  hexInput.maxLength = 7;
+  hexInput.placeholder = '#2383E2';
+  hexInput.value = normalizeHexColor(selectedColor) || '';
+  hexInput.autocomplete = 'off';
+  hexInput.spellcheck = false;
+  hexInput.setAttribute('aria-label', 'Kode Hex warna kategori');
 
   function syncColors() {
     colorRow.querySelectorAll('.folder-color-choice').forEach((btn) => {
@@ -2152,6 +2468,14 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
       btn.classList.toggle('is-selected', active);
       btn.setAttribute('aria-checked', String(active));
     });
+    const activeHex = normalizeHexColor(selectedColor);
+    customWrap.classList.toggle('is-selected', Boolean(activeHex));
+    if (activeHex) {
+      colorInput.value = activeHex.toLowerCase();
+      if (document.activeElement !== hexInput) {
+        hexInput.value = activeHex;
+      }
+    }
   }
 
   CATEGORY_COLORS.forEach((col) => {
@@ -2168,11 +2492,52 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       selectedColor = col.key;
+      hexInput.value = '';
       syncColors();
     });
     colorRow.appendChild(btn);
   });
+
+  colorInput.addEventListener('click', (e) => e.stopPropagation());
+  colorInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(colorInput.value);
+    if (norm) {
+      selectedColor = norm;
+      hexInput.value = norm;
+      syncColors();
+    }
+  });
+
+  hexInput.addEventListener('click', (e) => e.stopPropagation());
+  hexInput.addEventListener('input', (e) => {
+    e.stopPropagation();
+    const norm = normalizeHexColor(hexInput.value);
+    if (norm) {
+      selectedColor = norm;
+      colorInput.value = norm.toLowerCase();
+      syncColors();
+    }
+  });
+  hexInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const typedHex = normalizeHexColor(hexInput.value);
+      if (typedHex) selectedColor = typedHex;
+      onSubmit({ name: input.value, color: selectedColor });
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  });
+
+  customGroup.appendChild(customWrap);
+  customGroup.appendChild(hexInput);
   syncColors();
+
+  colorPickerWrap.appendChild(colorRow);
+  colorPickerWrap.appendChild(customGroup);
 
   const actions = document.createElement('div');
   actions.className = 'folder-inline-actions';
@@ -2192,12 +2557,16 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
   saveBtn.textContent = submitLabel;
   saveBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    const typedHex = normalizeHexColor(hexInput.value);
+    if (typedHex) selectedColor = typedHex;
     onSubmit({ name: input.value, color: selectedColor });
   });
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      const typedHex = normalizeHexColor(hexInput.value);
+      if (typedHex) selectedColor = typedHex;
       onSubmit({ name: input.value, color: selectedColor });
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -2210,7 +2579,7 @@ export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocea
   actions.appendChild(saveBtn);
 
   form.appendChild(input);
-  form.appendChild(colorRow);
+  form.appendChild(colorPickerWrap);
   form.appendChild(actions);
 
   window.requestAnimationFrame(() => {
@@ -2296,7 +2665,7 @@ export function renderProfileCategories() {
     const left = document.createElement('div');
     left.className = 'profile-cat-left';
     const pill = document.createElement('span');
-    pill.className = `category-pill category-pill--color-${cat.color}`;
+    applyCategoryPillStyle(pill, cat.color, state.theme);
     pill.appendChild(createCategoryPillContent(cat.name));
     const countSpan = document.createElement('span');
     countSpan.className = 'profile-cat-count mono';
@@ -2568,7 +2937,6 @@ export function renderQuickAddChips() {
       const btn = document.createElement('button');
       btn.type = 'button';
       const active = resolvedCategory === catObj.name;
-      btn.className = `quick-chip quick-chip--cat-color-${catObj.color}${active ? ' is-active' : ''}`;
       btn.dataset.quickCategory = catObj.name;
       btn.setAttribute('aria-pressed', String(active));
       const dot = document.createElement('span');
@@ -2578,6 +2946,7 @@ export function renderQuickAddChips() {
       lbl.textContent = catObj.name;
       btn.appendChild(dot);
       btn.appendChild(lbl);
+      applyCategoryQuickChipStyle(btn, dot, catObj.color, active, state.theme);
       dom.quickCategoryGroup.appendChild(btn);
     });
   }
@@ -2598,7 +2967,7 @@ export function renderQuickAddChips() {
           : ui.quickAddDraft.folderId;
     const folder = getFolderById(activeFolderId);
     ui.quickAddDraft.folderId = folder.id;
-    dom.quickFolderDot.className = `folder-color-dot folder-dot--${folder.color}`;
+    applyFolderDotStyle(dom.quickFolderDot, folder.color);
     dom.quickFolderLabel.textContent = folder.name;
   }
 }
@@ -2776,7 +3145,7 @@ export function renderPeekDrawer() {
   dom.peekStatusBtn.replaceChildren(stDot, stTxt);
 
   const peekCatColor = getCategoryColorKey(task.category);
-  dom.peekCategoryBtn.className = `category-pill category-pill--color-${peekCatColor}`;
+  applyCategoryPillStyle(dom.peekCategoryBtn, peekCatColor, state.theme);
   dom.peekCategoryBtn.replaceChildren(createCategoryPillContent(task.category));
 
   if (dom.peekRecurrenceBtn) {
@@ -2912,7 +3281,7 @@ export function openSubtaskInlineCreator() {
 export function closePopover(restoreFocus = false) {
   const trigger = ui.activePopover ? ui.activePopover.triggerEl : null;
   dom.popover.hidden = true;
-  dom.popover.classList.remove('notion-popover--datepicker', 'notion-popover--media');
+  dom.popover.classList.remove('notion-popover--datepicker', 'notion-popover--media', 'notion-popover--theme');
   dom.popover.style.maxHeight = '';
   dom.popover.style.overflowY = '';
   dom.popover.style.visibility = '';
@@ -3019,6 +3388,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
   ui.activePopover = { type, triggerEl, taskId, folderId, noteId };
   dom.popover.classList.toggle('notion-popover--datepicker', type === 'datepicker');
   dom.popover.classList.toggle('notion-popover--media', type === 'cover-bg');
+  dom.popover.classList.toggle('notion-popover--theme', type === 'theme');
   dom.popover.replaceChildren();
 
   const heading = document.createElement('div');
@@ -3038,7 +3408,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
       item.setAttribute('role', 'menuitem');
 
       const pill = document.createElement('span');
-      pill.className = `category-pill category-pill--color-${catObj.color}`;
+      applyCategoryPillStyle(pill, catObj.color, state.theme);
       pill.appendChild(createCategoryPillContent(cat));
       item.appendChild(pill);
 
@@ -3118,7 +3488,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
         item.appendChild(label);
       } else {
         const pill = document.createElement('span');
-        pill.className = `category-pill category-pill--color-${opt.color}`;
+        applyCategoryPillStyle(pill, opt.color, state.theme);
         pill.appendChild(createCategoryPillContent(opt.label));
         item.appendChild(pill);
       }
@@ -3298,36 +3668,34 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
     accentHeading.textContent = 'Aksen warna';
     dom.popover.appendChild(accentHeading);
 
-    ACCENTS.forEach((a) => {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'popover-item';
-      item.setAttribute('role', 'menuitem');
+    const accentWrap = document.createElement('div');
+    accentWrap.className = 'popover-accent-wrap';
+    dom.popover.appendChild(accentWrap);
+    buildAccentControlsDOM(accentWrap, { compact: true, sourceKey: 'popover' });
 
-      const left = document.createElement('span');
-      left.className = 'popover-item-left';
-      const dot = document.createElement('span');
-      dot.className = 'accent-dot';
-      dot.style.backgroundColor = a.hex;
-      const txt = document.createElement('span');
-      txt.textContent = a.label;
-      left.appendChild(dot);
-      left.appendChild(txt);
-      item.appendChild(left);
+    const div2 = document.createElement('div');
+    div2.className = 'popover-divider';
+    dom.popover.appendChild(div2);
 
-      if (state.accent === a.key) {
-        const checkWrap = document.createElement('span');
-        checkWrap.className = 'popover-check';
-        checkWrap.appendChild(iconCheck(14));
-        item.appendChild(checkWrap);
-      }
-
-      item.addEventListener('click', () => {
-        setAccent(a.key);
-        closePopover();
-      });
-      dom.popover.appendChild(item);
+    const tintRow = document.createElement('div');
+    tintRow.className = 'popover-toggle-row';
+    const tintLbl = document.createElement('span');
+    tintLbl.className = 'popover-toggle-label';
+    tintLbl.textContent = 'Tint Aksen Sidebar';
+    const tintBtn = document.createElement('button');
+    tintBtn.type = 'button';
+    tintBtn.className = 'toggle-switch';
+    tintBtn.setAttribute('role', 'switch');
+    tintBtn.setAttribute('aria-checked', String(Boolean(state.sidebarAccentTint)));
+    tintBtn.setAttribute('aria-label', 'Aktifkan tint aksen halus pada sidebar');
+    tintBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSidebarAccentTint(!state.sidebarAccentTint);
+      tintBtn.setAttribute('aria-checked', String(Boolean(state.sidebarAccentTint)));
     });
+    tintRow.appendChild(tintLbl);
+    tintRow.appendChild(tintBtn);
+    dom.popover.appendChild(tintRow);
   } else if (type === 'day-status') {
     heading.textContent = 'Status hari ini';
     dom.popover.appendChild(heading);
@@ -3563,7 +3931,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
         const left = document.createElement('span');
         left.className = 'popover-item-left';
         const dot = document.createElement('span');
-        dot.className = `cal-cat-dot cal-cat-dot--color-${getCategoryColorKey(task.category)}`;
+        applyCategoryDotStyle(dot, getCategoryColorKey(task.category), state.theme, 'cal-cat-dot');
         dot.style.marginTop = '0';
         const txt = document.createElement('span');
         txt.className = 'cmd-item-title';
@@ -3922,12 +4290,20 @@ export function buildCommandItems(query) {
     ...THEMES.map((t) => ({
       group: 'Tema',
       title: `Tema: ${t.label}`,
-      keywords: `tema theme dark light gelap terang slate ${t.label.toLowerCase()}`,
+      keywords: `tema theme dark light gelap terang slate oled black hitam amoled ${t.label.toLowerCase()}`,
       meta: state.theme === t.key ? 'Aktif' : 'Ganti Tema',
       icon: 'theme',
       themeSwatch: t,
       run: () => setTheme(t.key),
     })),
+    {
+      group: 'Tampilan',
+      title: state.sidebarAccentTint ? 'Matikan Tint Aksen Sidebar' : 'Aktifkan Tint Aksen Sidebar',
+      keywords: 'tint aksen sidebar warna tampilan',
+      meta: 'Toggle',
+      icon: 'layout',
+      run: () => setSidebarAccentTint(!state.sidebarAccentTint),
+    },
     {
       group: 'Tampilan',
       title: 'Ubah ke tampilan List',
@@ -4151,7 +4527,6 @@ export function closeMobileSidebar() {
 export function renderAll() {
   renderShellPreferences();
   renderPageRouting();
-  renderStarterBanner();
   renderSidebarFolders();
   renderStatsAndProperties();
   renderDashboardStats();

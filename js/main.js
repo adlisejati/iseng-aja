@@ -41,8 +41,7 @@ import {
   deleteSubtask,
   setPage,
   setView,
-  clearStarterData,
-  dismissStarterBanner,
+  setSidebarAccentTint,
 } from './state.js';
 import {
   flushPendingNotesSave,
@@ -95,6 +94,7 @@ import {
   renderProfile,
   renderProfileCategories,
   renderProfileAppearance,
+  syncAccentControlsUI,
   openNoteChecklistInlineCreator,
   openInlineCreator,
   startInlineTaskEdit,
@@ -544,6 +544,12 @@ function bindProfileEvents() {
   }
   dom.importConfirmCancelBtn.addEventListener('click', () => cancelPendingBackupImport(true));
 
+  if (dom.profileSidebarTintToggle) {
+    dom.profileSidebarTintToggle.addEventListener('click', () => {
+      setSidebarAccentTint(!state.sidebarAccentTint);
+    });
+  }
+
   if (dom.backupReminderBanner) {
     dom.backupReminderBanner.addEventListener('click', (e) => {
       if (e.target.closest('[data-action="quick-export-backup"]')) {
@@ -973,6 +979,8 @@ function bindEvents() {
   dom.pageTasks.addEventListener('click', (e) => {
     if (e.target.closest('[data-action="reset-filters"]')) {
       resetDatabaseFilters();
+    } else if (e.target.closest('[data-action="focus-quick-add"]')) {
+      triggerQuickNewTask();
     }
   });
 
@@ -1033,13 +1041,6 @@ function bindEvents() {
   dom.archiveList.addEventListener('click', handleTaskContainerClick);
 
   dom.clearArchiveBtn.addEventListener('click', clearCompletedArchive);
-
-  if (dom.starterCleanBtn) {
-    dom.starterCleanBtn.addEventListener('click', clearStarterData);
-  }
-  if (dom.starterDismissBtn) {
-    dom.starterDismissBtn.addEventListener('click', dismissStarterBanner);
-  }
 
   if (dom.inlineNotesEditor) {
     dom.inlineNotesEditor.addEventListener('input', () => handleInlineNotesInput(dom.inlineNotesEditor));
@@ -1476,6 +1477,7 @@ function init() {
     renderProfile,
     renderProfileCategories,
     renderProfileAppearance,
+    syncAccentControlsUI,
     renderShellPreferences,
     applyCoverAndBackgroundPreferences,
     renderFocusMode,

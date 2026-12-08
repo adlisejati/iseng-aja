@@ -12,16 +12,16 @@ import {
   BG_OVERLAY_DEFAULT,
   CATEGORIES,
   DEFAULT_CATEGORIES,
+  LEGACY_CATEGORY_DEFAULTS,
   CATEGORY_COLORS,
   MAX_CATEGORIES,
   RECURRENCE_OPTIONS,
   MAX_QUICK_NOTES,
   MAX_NOTE_CHECKLIST_ITEMS,
-  STARTER_TASK_IDS,
-  STARTER_NOTE_ID,
   STATUSES,
   DAY_STATUSES,
   THEMES,
+  DEFAULT_ACCENT_KEY,
   ACCENTS,
   SORT_MODES,
   DUE_FILTERS,
@@ -47,10 +47,12 @@ import {
   getTodayYMD,
   isValidYMD,
   parseYMD,
-  addDaysYMD,
   getNextRecurrenceDueDate,
   getRecurrenceLabel,
   formatShortDueDate,
+  normalizeHexColor,
+  normalizeFolderColor,
+  normalizeCategoryColor,
 } from './utils.js';
 
 // =========================================
@@ -111,9 +113,6 @@ export function initDom() {
     pageIconTasks: byId('page-icon-tasks'),
     pageTitleTasks: byId('page-title-tasks'),
     tasksActiveFolderBar: byId('tasks-active-folder-bar'),
-    starterOnboardingBanner: byId('starter-onboarding-banner'),
-    starterCleanBtn: byId('starter-clean-btn'),
-    starterDismissBtn: byId('starter-dismiss-btn'),
     pageIconNotes: byId('page-icon-notes'),
     pageTitleNotes: byId('page-title-notes'),
     notesActiveFolderBar: byId('notes-active-folder-bar'),
@@ -185,8 +184,10 @@ export function initDom() {
     viewList: byId('view-list'),
     dbTaskList: byId('db-task-list'),
     listEmptyState: byId('list-empty-state'),
+    listEmptyIcon: byId('list-empty-icon'),
     listEmptyTitle: byId('list-empty-title'),
     listEmptyDesc: byId('list-empty-desc'),
+    listEmptyQuickAddBtn: byId('list-empty-quick-add-btn'),
     listResetFilterBtn: byId('list-reset-filter-btn'),
     listGhostSlot: byId('list-ghost-slot'),
 
@@ -247,6 +248,7 @@ export function initDom() {
     catBars: byId('profile-cat-bars'),
     profileThemeOptions: byId('profile-theme-options'),
     profileAccentOptions: byId('profile-accent-options'),
+    profileSidebarTintToggle: byId('profile-sidebar-tint-toggle'),
     profileCoverControls: byId('profile-cover-controls'),
     profileBgControls: byId('profile-bg-controls'),
     profileCategoriesSection: byId('profile-categories-section'),
@@ -322,6 +324,7 @@ export const hooks = {
   renderProfile: () => {},
   renderProfileCategories: () => {},
   renderProfileAppearance: () => {},
+  syncAccentControlsUI: () => {},
   renderShellPreferences: () => {},
   applyCoverAndBackgroundPreferences: () => {},
   renderFocusMode: () => {},
@@ -382,7 +385,7 @@ export const ui = {
   quickAddDraft: {
     duePreset: null, // 'today' | 'tomorrow' | 'week' | null
     isPriority: false,
-    category: 'Harian',
+    category: 'Umum',
     categoryTouched: false,
     recurrence: 'none',
     folderId: DEFAULT_FOLDER_ID,
@@ -511,7 +514,6 @@ export function createDefaultFolder() {
 
 export function normalizeFolders(rawFolders) {
   const validIconKeys = new Set(FOLDER_ICONS.map((i) => i.key));
-  const validColorKeys = new Set(FOLDER_COLORS.map((c) => c.key));
   const seenIds = new Set();
   const result = [];
 
@@ -527,7 +529,7 @@ export function normalizeFolders(rawFolders) {
         id,
         name: id === DEFAULT_FOLDER_ID ? (rawName || 'Umum') : rawName,
         icon: validIconKeys.has(item.icon) ? item.icon : 'folder',
-        color: validColorKeys.has(item.color) ? item.color : 'slate',
+        color: normalizeFolderColor(item.color, 'slate'),
       });
     });
   }
@@ -588,7 +590,6 @@ export function createDefaultCategories() {
 }
 
 export function normalizeCategories(rawCategories, rawTasks) {
-  const validColors = new Set(CATEGORY_COLORS.map((c) => c.key));
   const seenIds = new Set();
   const seenNamesLower = new Set();
   const result = [];
@@ -609,7 +610,7 @@ export function normalizeCategories(rawCategories, rawTasks) {
       result.push({
         id,
         name,
-        color: validColors.has(item.color) ? item.color : 'slate',
+        color: normalizeCategoryColor(item.color, 'slate'),
       });
     });
   }
@@ -622,6 +623,7 @@ export function normalizeCategories(rawCategories, rawTasks) {
     });
   }
 
+  const knownDefaults = [...DEFAULT_CATEGORIES, ...LEGACY_CATEGORY_DEFAULTS];
   if (Array.isArray(rawTasks)) {
     rawTasks.forEach((t) => {
       if (!t || typeof t !== 'object' || typeof t.category !== 'string') return;
@@ -629,7 +631,7 @@ export function normalizeCategories(rawCategories, rawTasks) {
       if (!name) return;
       const lower = name.toLowerCase();
       if (!seenNamesLower.has(lower) && result.length < MAX_CATEGORIES) {
-        const matchedDefault = DEFAULT_CATEGORIES.find((d) => d.name.toLowerCase() === lower);
+        const matchedDefault = knownDefaults.find((d) => d.name.toLowerCase() === lower);
         const id = matchedDefault && !seenIds.has(matchedDefault.id)
           ? matchedDefault.id
           : `cat_${generateId().slice(0, 10)}`;
@@ -751,8 +753,8 @@ export function normalizeStateObject(parsed) {
   const categories = normalizeCategories(parsed.categories, parsed.tasks);
   const categoryNameMap = new Map(categories.map((c) => [c.name.toLowerCase(), c.name]));
   const fallbackCategory =
-    categories.find((c) => c.name.toLowerCase() === 'harian')?.name ||
     categories.find((c) => c.name.toLowerCase() === 'umum')?.name ||
+    categories.find((c) => c.name.toLowerCase() === 'harian')?.name ||
     categories[0].name;
 
   const validStatusKeys = STATUSES.map((s) => s.key);
@@ -824,13 +826,14 @@ export function normalizeStateObject(parsed) {
     sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
     dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
     theme: THEMES.some((t) => t.key === parsed.theme) ? parsed.theme : 'warm-dark',
-    accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : 'ocean',
+    accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : DEFAULT_ACCENT_KEY,
+    customAccentColor: normalizeHexColor(parsed.customAccentColor),
+    sidebarAccentTint: Boolean(parsed.sidebarAccentTint),
     sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
     dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
     statsCollapsed: Boolean(parsed.statsCollapsed),
     focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
     focusNotificationEnabled: Boolean(parsed.focusNotificationEnabled),
-    starterBannerDismissed: Boolean(parsed.starterBannerDismissed),
     lastBackupAt:
       typeof parsed.lastBackupAt === 'number' && Number.isFinite(parsed.lastBackupAt) && parsed.lastBackupAt > 0
         ? parsed.lastBackupAt
@@ -852,9 +855,6 @@ export function normalizeStateObject(parsed) {
 export function createStarterState() {
   const now = Date.now();
   const today = getTodayYMD();
-  const tomorrow = addDaysYMD(today, 1);
-  const starterNotes =
-    'Catatan singkat hari ini:\n- Fokus selesaikan latihan binary tree & graph traversal sebelum malam.\n- Cek ulang penanganan timeout pada endpoint auth setelah refactor selesai.';
   return {
     pageTitle: 'Daily Tasks',
     notesTitle: 'Catatan Kilat',
@@ -873,89 +873,25 @@ export function createStarterState() {
     sidebarCollapsed: false,
     dayStatus: 'Fokus',
     theme: 'warm-dark',
-    accent: 'ocean',
+    accent: DEFAULT_ACCENT_KEY,
+    customAccentColor: null,
+    sidebarAccentTint: false,
     sortMode: 'manual',
     dueFilter: 'all',
     statsCollapsed: false,
     focusSoundEnabled: true,
     focusNotificationEnabled: false,
-    starterBannerDismissed: false,
     lastBackupAt: null,
     focusStats: {},
     categories: createDefaultCategories(),
     folders: [createDefaultFolder()],
-    quickNotes: [
-      {
-        id: STARTER_NOTE_ID,
-        folderId: DEFAULT_FOLDER_ID,
-        title: 'Catatan Harian',
-        content: starterNotes,
-        pinned: false,
-        pinnedAt: 0,
-        checklist: [
-          {
-            id: 'nchk-1',
-            text: 'Siapkan daftar pertanyaan untuk sesi asistensi besok pagi',
-            done: false,
-          },
-        ],
-        createdAt: now,
-        updatedAt: now,
-      },
-    ],
+    quickNotes: [],
     folderNotes: {
-      [DEFAULT_FOLDER_ID]: { content: starterNotes, updatedAt: now },
+      [DEFAULT_FOLDER_ID]: { content: '', updatedAt: now },
     },
     profile: createDefaultProfile(),
-    tasks: [
-      {
-        id: 'starter-1',
-        text: 'Review materi Algoritma & Struktur Data untuk kuis besok',
-        category: 'Kuliah',
-        status: 'in-progress',
-        folderId: DEFAULT_FOLDER_ID,
-        recurrence: 'none',
-        dueDate: today,
-        isPriority: true,
-        archived: false,
-        createdAt: now - 3600000 * 3,
-        notes: 'Fokus pada kompleksitas waktu dan implementasi adjacency list.',
-        subtasks: [
-          { id: 'sub-1', text: 'Ringkas materi Binary Search Tree', done: true },
-          { id: 'sub-2', text: 'Kerjakan 3 soal BFS & DFS', done: false },
-          { id: 'sub-3', text: 'Cek ulang catatan kompleksitas Big-O', done: false },
-        ],
-      },
-      {
-        id: 'starter-2',
-        text: 'Refactor komponen API client dan rapikan error handling',
-        category: 'Coding',
-        status: 'todo',
-        folderId: DEFAULT_FOLDER_ID,
-        recurrence: 'none',
-        dueDate: tomorrow,
-        isPriority: false,
-        archived: false,
-        createdAt: now - 3600000 * 2,
-        notes: '',
-        subtasks: [],
-      },
-      {
-        id: 'starter-3',
-        text: 'Rapikan meja kerja dan susun jadwal belajar minggu ini',
-        category: 'Harian',
-        status: 'done',
-        folderId: DEFAULT_FOLDER_ID,
-        recurrence: 'none',
-        dueDate: today,
-        isPriority: false,
-        archived: false,
-        createdAt: now - 3600000,
-        notes: '',
-        subtasks: [],
-      },
-    ],
-    notes: starterNotes,
+    tasks: [],
+    notes: '',
     notesUpdatedAt: now,
   };
 }
@@ -1041,13 +977,44 @@ export function setTheme(themeKey) {
   if (!THEMES.some((t) => t.key === themeKey) || state.theme === themeKey) return;
   state.theme = themeKey;
   saveState();
-  hooks.renderShellPreferences();
-  hooks.renderProfileAppearance();
+  hooks.renderAll();
 }
 
 export function setAccent(accentKey) {
-  if (!ACCENTS.some((a) => a.key === accentKey) || state.accent === accentKey) return;
+  if (!ACCENTS.some((a) => a.key === accentKey)) return;
+  if (!state.customAccentColor && state.accent === accentKey) return;
   state.accent = accentKey;
+  state.customAccentColor = null;
+  saveState();
+  hooks.renderShellPreferences();
+  hooks.syncAccentControlsUI();
+}
+
+export function setCustomAccentColor(hex, persist = true) {
+  const normalized = normalizeHexColor(hex);
+  if (!normalized) return false;
+  state.customAccentColor = normalized;
+  hooks.renderShellPreferences();
+  hooks.syncAccentControlsUI();
+  if (persist) {
+    saveState();
+  }
+  return true;
+}
+
+export function resetAccentColor() {
+  state.accent = DEFAULT_ACCENT_KEY;
+  state.customAccentColor = null;
+  saveState();
+  hooks.renderShellPreferences();
+  hooks.syncAccentControlsUI();
+  hooks.showToast('Warna aksen direset ke Ocean Blue (#2383E2).');
+}
+
+export function setSidebarAccentTint(enabled) {
+  const next = Boolean(enabled);
+  if (state.sidebarAccentTint === next) return;
+  state.sidebarAccentTint = next;
   saveState();
   hooks.renderShellPreferences();
   hooks.renderProfileAppearance();
@@ -1621,11 +1588,11 @@ export function stageBackupImportFile(file) {
 // Custom Categories CRUD
 // =========================================
 export function getDefaultCategoryName() {
-  const harian = state.categories.find((c) => c.name.toLowerCase() === 'harian');
-  if (harian) return harian.name;
   const umum = state.categories.find((c) => c.name.toLowerCase() === 'umum');
   if (umum) return umum.name;
-  return state.categories[0] ? state.categories[0].name : 'Harian';
+  const harian = state.categories.find((c) => c.name.toLowerCase() === 'harian');
+  if (harian) return harian.name;
+  return state.categories[0] ? state.categories[0].name : 'Umum';
 }
 
 export function getCategoryByName(name) {
@@ -1640,7 +1607,7 @@ export function getCategoryByName(name) {
 
 export function getCategoryColorKey(name) {
   const cat = getCategoryByName(name);
-  return cat && CATEGORY_COLORS.some((c) => c.key === cat.color) ? cat.color : 'slate';
+  return normalizeCategoryColor(cat && cat.color, 'slate');
 }
 
 export function createCategory({ name, color }) {
@@ -1658,7 +1625,7 @@ export function createCategory({ name, color }) {
     return null;
   }
 
-  const validColor = CATEGORY_COLORS.some((c) => c.key === color) ? color : 'ocean';
+  const validColor = normalizeCategoryColor(color, 'ocean');
   const newCategory = {
     id: `cat_${generateId().slice(0, 10)}`,
     name: cleanedName,
@@ -1692,8 +1659,9 @@ export function updateCategory(catId, { name, color }) {
 
   const oldName = category.name;
   category.name = cleanedName;
-  if (CATEGORY_COLORS.some((c) => c.key === color)) {
-    category.color = color;
+  const validColor = normalizeCategoryColor(color, '');
+  if (validColor) {
+    category.color = validColor;
   }
 
   if (oldName !== cleanedName) {
@@ -1760,76 +1728,6 @@ export function deleteCategory(catId) {
 
   const movedNote = affectedTaskIds.length > 0 ? ` (${affectedTaskIds.length} tugas dipindah ke ${fallbackName})` : '';
   hooks.showToast(`Kategori "${removed.name}" dihapus${movedNote}.`, {
-    type: 'info',
-    actionLabel: 'Batalkan',
-    onAction: () => runUndoEntry(undoId),
-  });
-}
-
-// =========================================
-// Clean Onboarding Banner Helpers
-// =========================================
-export function hasStarterData() {
-  if (state.starterBannerDismissed) return false;
-  const hasStarterTasks = state.tasks.some((t) => STARTER_TASK_IDS.includes(t.id));
-  const hasStarterNote = state.quickNotes.some((n) => n.id === STARTER_NOTE_ID);
-  return hasStarterTasks || hasStarterNote;
-}
-
-export function dismissStarterBanner() {
-  state.starterBannerDismissed = true;
-  saveStateSilent();
-  hooks.renderAll();
-}
-
-export function clearStarterData() {
-  const removedTasks = state.tasks
-    .filter((t) => STARTER_TASK_IDS.includes(t.id))
-    .map((t) => ({
-      ...t,
-      subtasks: Array.isArray(t.subtasks) ? t.subtasks.map((s) => ({ ...s })) : [],
-    }));
-  const removedNotes = state.quickNotes
-    .filter((n) => n.id === STARTER_NOTE_ID)
-    .map((n) => ({
-      ...n,
-      checklist: Array.isArray(n.checklist) ? n.checklist.map((c) => ({ ...c })) : [],
-    }));
-
-  state.tasks = state.tasks.filter((t) => !STARTER_TASK_IDS.includes(t.id));
-  state.quickNotes = state.quickNotes.filter((n) => n.id !== STARTER_NOTE_ID);
-  state.starterBannerDismissed = true;
-
-  if (ui.activePeekTaskId && STARTER_TASK_IDS.includes(ui.activePeekTaskId)) {
-    hooks.closePeekDrawer();
-  }
-  STARTER_TASK_IDS.forEach((id) => hooks.clearFocusTaskIfDeleted(id));
-  syncLegacyNotesFromQuickNotes(state);
-  saveState();
-  hooks.renderAll();
-
-  const undoId = pushUndoEntry(() => {
-    removedTasks.forEach((t) => {
-      if (!state.tasks.some((x) => x.id === t.id)) {
-        const restored = { ...t, subtasks: t.subtasks.map((s) => ({ ...s })) };
-        if (restored.status === 'done' || (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES)) {
-          restored.isPriority = false;
-        }
-        state.tasks.push(restored);
-      }
-    });
-    removedNotes.forEach((n) => {
-      if (!state.quickNotes.some((x) => x.id === n.id)) {
-        state.quickNotes.push({ ...n, checklist: n.checklist.map((c) => ({ ...c })) });
-      }
-    });
-    state.starterBannerDismissed = false;
-    syncLegacyNotesFromQuickNotes(state);
-    saveState();
-    hooks.renderAll();
-  });
-
-  hooks.showToast('Data contoh dihapus. Workspace siap dipakai dari nol.', {
     type: 'info',
     actionLabel: 'Batalkan',
     onAction: () => runUndoEntry(undoId),

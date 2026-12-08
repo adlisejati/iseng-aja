@@ -72,7 +72,9 @@
 
   /* Accent (default Ocean Blue) */
   --accent: #2383E2;
+  --accent-rgb: 35, 131, 226;
   --accent-contrast: #FFFFFF;
+  --accent-text: var(--accent);
 
   /* Derived tokens (resolve against the active theme/accent on :root) */
   --accent-hover: color-mix(in srgb, var(--accent) 84%, #000000);
@@ -185,6 +187,71 @@
   --folder-amber: #DBA04C;
   --folder-terracotta: #DB7C76;
   --folder-violet: #A18BE8;
+}
+
+/* Theme: OLED Black (true black AMOLED, crisp hairline surfaces) */
+:root[data-theme="oled-black"] {
+  --color-scheme: dark;
+  --bg-main: #000000;
+  --bg-main-rgb: 0, 0, 0;
+  --bg-sidebar: #0A0A0A;
+  --bg-surface: #0A0A0A;
+  --bg-elevated: #121212;
+  --bg-callout: #0E0E0E;
+  --bg-popover: #121212;
+  --bg-hover: #171717;
+  --bg-hover-strong: #1F1F1F;
+  --bg-outside: #060606;
+  --border-color: #1F1F1F;
+  --border-strong: #2C2C2C;
+  --checkbox-border: #525252;
+
+  --text-primary: #F5F5F5;
+  --text-body: #DCDCDC;
+  --text-muted: #989898;
+  --text-faint: #5E5E5E;
+
+  --tint-hover: rgba(255, 255, 255, 0.03);
+  --tint-focus: rgba(255, 255, 255, 0.055);
+  --overlay: rgba(0, 0, 0, 0.72);
+  --avatar-overlay: rgba(0, 0, 0, 0.84);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 6px 20px rgba(0, 0, 0, 0.72), 0 0 0 1px #242424;
+  --shadow-modal: 0 12px 36px rgba(0, 0, 0, 0.85);
+  --shadow-drawer: -8px 0 28px rgba(0, 0, 0, 0.7);
+
+  --cover-base: #0E0E0E;
+  --cover-line: rgba(255, 255, 255, 0.05);
+  --cover-line-strong: rgba(255, 255, 255, 0.09);
+
+  --danger: #E5737D;
+  --danger-text: #F28B94;
+  --danger-bg: rgba(229, 115, 125, 0.14);
+  --danger-bg-hover: rgba(229, 115, 125, 0.24);
+  --danger-border: rgba(229, 115, 125, 0.42);
+  --warning-text: #E8B568;
+  --row-hover: #111111;
+  --pill-hover-filter: brightness(1.12);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.30);
+
+  --cat-color-ocean: #74B5F5;
+  --cat-color-sage: #63CBA1;
+  --cat-color-amber: #E8B568;
+  --cat-color-terracotta: #E88680;
+  --cat-color-violet: #AD97F0;
+  --cat-color-slate: #A0A8B8;
+  --status-todo-text: #BCBCBC;
+  --status-progress-text: #74B5F5;
+  --status-done-text: #63CBA1;
+
+  --folder-slate: #9199AA;
+  --folder-ocean: #62A3E6;
+  --folder-sage: #54BD94;
+  --folder-amber: #DFA34D;
+  --folder-terracotta: #DE7E78;
+  --folder-violet: #A48EEA;
 }
 
 /* Theme: Warm Light (Notion light) */
@@ -392,6 +459,14 @@ textarea {
 
 .app-shell.is-sidebar-collapsed .sidebar {
   margin-left: calc(var(--sidebar-width) * -1);
+}
+
+.app-shell.has-sidebar-accent-tint .sidebar {
+  background-color: var(--bg-sidebar);
+  background-image: linear-gradient(
+    rgba(var(--accent-rgb, 35, 131, 226), 0.045),
+    rgba(var(--accent-rgb, 35, 131, 226), 0.045)
+  );
 }
 
 .sidebar-top {
@@ -628,7 +703,7 @@ textarea {
 }
 
 .save-status.is-saving {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .topbar-btn {
@@ -1564,7 +1639,7 @@ button.category-pill:hover {
 }
 
 .row-action-btn.is-pinned {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .row-action-btn.is-danger:hover:not(:disabled) {
@@ -1617,8 +1692,10 @@ button.category-pill:hover {
   max-width: 380px;
 }
 
-.db-empty-reset-btn {
+.db-empty-reset-btn,
+.db-empty-action-btn {
   margin-top: var(--space-1);
+  gap: 6px;
 }
 
 .db-empty-state--board {
@@ -1753,7 +1830,7 @@ button.category-pill:hover {
 .priority-indicator {
   display: inline-flex;
   align-items: center;
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .kanban-add-slot .ghost-row-btn {
@@ -1882,7 +1959,7 @@ button.category-pill:hover {
 }
 
 .popover-check {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   flex-shrink: 0;
 }
 
@@ -2996,7 +3073,7 @@ button.workspace-brand:hover {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   background-color: transparent;
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -3008,7 +3085,7 @@ button.workspace-brand:hover {
 .toast-action-btn:hover {
   background-color: var(--bg-hover-strong);
   border-color: var(--border-strong);
-  color: var(--accent-hover);
+  color: var(--text-primary);
 }
 
 @media (max-width: 768px) {
@@ -3141,6 +3218,152 @@ button.workspace-brand:hover {
 
 .accent-option.is-active {
   border-color: var(--text-primary);
+}
+
+.notion-popover--theme {
+  width: min(272px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+}
+
+.appearance-accent-controls {
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  gap: 8px;
+}
+
+.popover-accent-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 6px;
+}
+
+.accent-presets-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.accent-custom-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.color-swatch-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.color-swatch-picker:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.color-swatch-picker.is-active {
+  border-color: var(--text-primary);
+}
+
+.color-picker-input,
+.inline-color-picker {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.color-picker-input::-webkit-color-swatch-wrapper,
+.inline-color-picker::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-picker-input::-webkit-color-swatch,
+.inline-color-picker::-webkit-color-swatch {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+}
+
+.color-picker-input::-moz-color-swatch,
+.inline-color-picker::-moz-color-swatch {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+}
+
+.hex-color-input {
+  width: 84px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-transform: uppercase;
+  outline: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.hex-color-input:hover {
+  border-color: var(--border-strong);
+}
+
+.hex-color-input:focus {
+  border-color: var(--accent);
+  background-color: var(--bg-main);
+}
+
+.accent-reset-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.accent-reset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.popover-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px 8px;
+}
+
+.popover-toggle-label {
+  font-size: 12.5px;
+  color: var(--text-body);
+}
+
+.appearance-toggle-row {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.appearance-toggle-desc {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 /* =========================================
@@ -3420,6 +3643,7 @@ button.workspace-brand:hover {
 
 .toggle-switch[aria-checked="true"]::after {
   transform: translateX(12px);
+  background-color: var(--accent-contrast);
 }
 
 .toggle-switch:disabled {
@@ -5071,6 +5295,53 @@ button.workspace-brand:hover {
   height: 10px;
 }
 
+.inline-custom-color-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.inline-color-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background-color: var(--bg-main);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.inline-color-picker-wrap:hover {
+  border-color: var(--border-strong);
+}
+
+.inline-color-picker-wrap.is-selected {
+  border-color: var(--text-primary);
+}
+
+.inline-hex-input {
+  width: 74px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-size: 11px;
+  text-transform: uppercase;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.inline-hex-input:focus {
+  border-color: var(--accent);
+}
+
 .folder-inline-actions {
   display: flex;
   align-items: center;
@@ -5367,7 +5638,7 @@ button.workspace-brand:hover {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  color: var(--accent-contrast);
+  color: #FFFFFF;
   transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
 
@@ -5543,41 +5814,8 @@ button.workspace-brand:hover {
 }
 
 /* =========================================
-   Onboarding Banner, Recurring, Upgraded Notes, Categories & Backup Reminder
+   Recurring, Upgraded Notes, Categories & Backup Reminder
    ========================================= */
-.starter-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 8px 12px;
-  margin-bottom: var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background-color: var(--bg-surface);
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.starter-banner-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.starter-banner-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.starter-clean-btn {
-  height: 26px;
-  font-size: 12px;
-}
-
 .recurrence-badge,
 .recurrence-pill-btn {
   display: inline-flex;
@@ -5606,7 +5844,7 @@ button.workspace-brand:hover {
 .recurrence-pill-btn.is-recurring {
   background-color: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .inline-notes-actions {
@@ -5737,7 +5975,7 @@ button.workspace-brand:hover {
 .note-action-btn.is-pinned {
   background-color: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .note-card-textarea {
@@ -5942,15 +6180,6 @@ button.workspace-brand:hover {
 }
 
 @media (max-width: 640px) {
-  .starter-banner {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .starter-banner-actions {
-    justify-content: flex-end;
-  }
-
   .note-card {
     padding: var(--space-3);
   }
@@ -5958,6 +6187,18 @@ button.workspace-brand:hover {
   .note-card-title-input,
   .note-check-inline-input,
   .cat-inline-input {
+    font-size: 16px;
+  }
+
+  .hex-color-input {
+    width: 98px;
+    height: 32px;
+    font-size: 16px;
+  }
+
+  .inline-hex-input {
+    width: 92px;
+    height: 30px;
     font-size: 16px;
   }
 

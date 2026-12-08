@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 export const STORAGE_KEY = 'daily_workspace_notion_v2';
 export const MAX_PRIORITIES = 3;
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -51,6 +51,11 @@ export const CATEGORY_COLORS = [
 
 export const MAX_CATEGORIES = 30;
 export const DEFAULT_CATEGORIES = [
+  { id: 'cat-umum', name: 'Umum', color: 'slate' },
+  { id: 'cat-kerja', name: 'Kerja', color: 'ocean' },
+  { id: 'cat-pribadi', name: 'Pribadi', color: 'sage' },
+];
+export const LEGACY_CATEGORY_DEFAULTS = [
   { id: 'cat-kuliah', name: 'Kuliah', color: 'ocean' },
   { id: 'cat-coding', name: 'Coding', color: 'sage' },
   { id: 'cat-harian', name: 'Harian', color: 'amber' },
@@ -60,8 +65,6 @@ export const CATEGORIES = DEFAULT_CATEGORIES.map((c) => c.name);
 export const MAX_QUICK_NOTES = 200;
 export const MAX_NOTE_CHECKLIST_ITEMS = 60;
 export const BACKUP_REMINDER_DAYS = 7;
-export const STARTER_TASK_IDS = ['starter-1', 'starter-2', 'starter-3'];
-export const STARTER_NOTE_ID = 'starter-note-1';
 
 export const STATUSES = [
   { key: 'todo', label: 'To Do' },
@@ -82,8 +85,12 @@ export const COVER_PRESETS = [
 export const THEMES = [
   { key: 'warm-dark', label: 'Warm Dark', bg: '#191919', side: '#202020' },
   { key: 'midnight-slate', label: 'Midnight Slate', bg: '#12151C', side: '#181C25' },
+  { key: 'oled-black', label: 'OLED Black', bg: '#000000', side: '#0A0A0A' },
   { key: 'warm-light', label: 'Warm Light', bg: '#FFFFFF', side: '#F7F6F3' },
 ];
+
+export const DEFAULT_ACCENT_KEY = 'ocean';
+export const DEFAULT_ACCENT_HEX = '#2383E2';
 
 export const ACCENTS = [
   { key: 'ocean', label: 'Ocean Blue', hex: '#2383E2' },
