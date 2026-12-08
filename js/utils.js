@@ -6,7 +6,7 @@ import {
   FOLDER_COLORS,
   CATEGORY_COLORS,
   DEFAULT_ACCENT_HEX,
-} from './constants.js';
+} from './constants.js?v=7';
 
 // =========================================
 // General & Validation Helpers
@@ -168,6 +168,87 @@ export function formatTimerMMSS(totalSeconds) {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+// =========================================
+// Class Schedule Time & Clipboard Helpers
+// =========================================
+export function parseTimeToMinutes(str) {
+  if (typeof str !== 'string') return null;
+  const trimmed = str.trim();
+  const match = /^(\d{2}):(\d{2})$/.exec(trimmed);
+  if (!match) return null;
+  const hours = Number.parseInt(match[1], 10);
+  const minutes = Number.parseInt(match[2], 10);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+export function formatMinutesToHHMM(totalMinutes) {
+  if (!Number.isFinite(totalMinutes)) return '08:00';
+  const clamped = Math.max(0, Math.min(1439, Math.round(totalMinutes)));
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mm = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function normalizeTimeHHMM(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let hh = null;
+  let mm = null;
+  const sepMatch = /^(\d{1,2})[:.](\d{2})$/.exec(trimmed);
+  if (sepMatch) {
+    hh = Number.parseInt(sepMatch[1], 10);
+    mm = Number.parseInt(sepMatch[2], 10);
+  } else {
+    const compactMatch = /^(\d{2})(\d{2})$/.exec(trimmed);
+    if (compactMatch) {
+      hh = Number.parseInt(compactMatch[1], 10);
+      mm = Number.parseInt(compactMatch[2], 10);
+    }
+  }
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function getLocalDayOfWeek(date = new Date()) {
+  const jsDay = date.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+  return jsDay === 0 ? 7 : jsDay;
+}
+
+export function getCurrentLocalMinutes(date = new Date()) {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+export async function copyTextToClipboard(text) {
+  if (typeof text !== 'string' || !text) return false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
 }
 
 export function resolveQuickDueDate(preset) {
@@ -636,6 +717,107 @@ export function iconNotesDoc(size = 32) {
       { tag: 'polyline', attrs: { points: '14 2 14 8 20 8' } },
       { tag: 'line', attrs: { x1: '16', y1: '13', x2: '8', y2: '13' } },
       { tag: 'line', attrs: { x1: '16', y1: '17', x2: '8', y2: '17' } },
+    ],
+    size
+  );
+  svg.setAttribute('class', 'icon page-icon-svg');
+  svg.setAttribute('stroke-width', '1.5');
+  return svg;
+}
+
+export function iconCalendarDays(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '18', rx: '2', ry: '2' } },
+      { tag: 'line', attrs: { x1: '16', y1: '2', x2: '16', y2: '6' } },
+      { tag: 'line', attrs: { x1: '8', y1: '2', x2: '8', y2: '6' } },
+      { tag: 'line', attrs: { x1: '3', y1: '10', x2: '21', y2: '10' } },
+      { tag: 'path', attrs: { d: 'M8 14h.01' } },
+      { tag: 'path', attrs: { d: 'M12 14h.01' } },
+      { tag: 'path', attrs: { d: 'M16 14h.01' } },
+      { tag: 'path', attrs: { d: 'M8 18h.01' } },
+      { tag: 'path', attrs: { d: 'M12 18h.01' } },
+      { tag: 'path', attrs: { d: 'M16 18h.01' } },
+    ],
+    size
+  );
+}
+
+export function iconClock(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+      { tag: 'polyline', attrs: { points: '12 6 12 12 16 14' } },
+    ],
+    size
+  );
+}
+
+export function iconMapPin(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z' } },
+      { tag: 'circle', attrs: { cx: '12', cy: '10', r: '3' } },
+    ],
+    size
+  );
+}
+
+export function iconUser(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' } },
+      { tag: 'circle', attrs: { cx: '12', cy: '7', r: '4' } },
+    ],
+    size
+  );
+}
+
+export function iconCopy(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '9', y: '9', width: '13', height: '13', rx: '2', ry: '2' } },
+      { tag: 'path', attrs: { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' } },
+    ],
+    size
+  );
+}
+
+export function iconExternalLink(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' } },
+      { tag: 'polyline', attrs: { points: '15 3 21 3 21 9' } },
+      { tag: 'line', attrs: { x1: '10', y1: '14', x2: '21', y2: '3' } },
+    ],
+    size
+  );
+}
+
+export function iconAlertTriangle(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z' } },
+      { tag: 'line', attrs: { x1: '12', y1: '9', x2: '12', y2: '13' } },
+      { tag: 'line', attrs: { x1: '12', y1: '17', x2: '12.01', y2: '17' } },
+    ],
+    size
+  );
+}
+
+export function iconScheduleDoc(size = 32) {
+  const svg = createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '18', rx: '2', ry: '2' } },
+      { tag: 'line', attrs: { x1: '16', y1: '2', x2: '16', y2: '6' } },
+      { tag: 'line', attrs: { x1: '8', y1: '2', x2: '8', y2: '6' } },
+      { tag: 'line', attrs: { x1: '3', y1: '10', x2: '21', y2: '10' } },
+      { tag: 'path', attrs: { d: 'M8 14h.01' } },
+      { tag: 'path', attrs: { d: 'M12 14h.01' } },
+      { tag: 'path', attrs: { d: 'M16 14h.01' } },
+      { tag: 'path', attrs: { d: 'M8 18h.01' } },
+      { tag: 'path', attrs: { d: 'M12 18h.01' } },
+      { tag: 'path', attrs: { d: 'M16 18h.01' } },
     ],
     size
   );

@@ -40,7 +40,9 @@ import {
   MAX_WORKSPACE_IMG_STORED_CHARS,
   MAX_BACKUP_BYTES,
   MAX_BACKUP_TASKS,
-} from './constants.js';
+  DEFAULT_SIDEBAR_ACCENT_TINT,
+  MAX_SCHEDULE_ITEMS,
+} from './constants.js?v=7';
 import {
   generateId,
   sanitizeLinkURL,
@@ -53,7 +55,10 @@ import {
   normalizeHexColor,
   normalizeFolderColor,
   normalizeCategoryColor,
-} from './utils.js';
+  normalizeTimeHHMM,
+  parseTimeToMinutes,
+  getLocalDayOfWeek,
+} from './utils.js?v=7';
 
 // =========================================
 // DOM Cache & UI Hook Registry
@@ -75,6 +80,7 @@ export function initDom() {
     sidebarFolderAddSlot: byId('sidebar-folder-add-slot'),
     sidebarTasksLabel: byId('sidebar-tasks-label'),
     sidebarTasksCount: byId('sidebar-tasks-count'),
+    sidebarScheduleCount: byId('sidebar-schedule-count'),
     sidebarArchiveCount: byId('sidebar-archive-count'),
     sidebarProgressText: byId('sidebar-progress-text'),
     sidebarProgressFill: byId('sidebar-progress-fill'),
@@ -107,8 +113,19 @@ export function initDom() {
 
     pageTasks: byId('page-tasks'),
     pageNotes: byId('page-notes'),
+    pageSchedule: byId('page-schedule'),
     pageArchive: byId('page-archive'),
     pageProfile: byId('page-profile'),
+
+    todayScheduleWidget: byId('today-schedule-widget'),
+    scheduleSummaryBar: byId('schedule-summary-bar'),
+    scheduleSundayToggle: byId('schedule-sunday-toggle'),
+    scheduleAddBtn: byId('schedule-add-btn'),
+    scheduleEmptyState: byId('schedule-empty-state'),
+    scheduleEmptyAddBtn: byId('schedule-empty-add-btn'),
+    scheduleDesktopGrid: byId('schedule-desktop-grid'),
+    scheduleMobileTabs: byId('schedule-mobile-tabs'),
+    scheduleMobileList: byId('schedule-mobile-list'),
 
     pageIconTasks: byId('page-icon-tasks'),
     pageTitleTasks: byId('page-title-tasks'),
@@ -286,6 +303,14 @@ export function initDom() {
     peekSubtaskAddSlot: byId('peek-subtask-add-slot'),
     peekNotesEditor: byId('peek-notes-editor'),
 
+    schedulePeekBackdrop: byId('schedule-peek-backdrop'),
+    schedulePeekDrawer: byId('schedule-peek-drawer'),
+    schedulePeekCrumbLabel: byId('schedule-peek-crumb-label'),
+    schedulePeekEditBtn: byId('schedule-peek-edit-btn'),
+    schedulePeekDeleteBtn: byId('schedule-peek-delete-btn'),
+    schedulePeekCloseBtn: byId('schedule-peek-close-btn'),
+    schedulePeekBody: byId('schedule-peek-body'),
+
     cmdOverlay: byId('cmd-overlay'),
     cmdInput: byId('cmd-input'),
     cmdResults: byId('cmd-results'),
@@ -321,6 +346,8 @@ export const hooks = {
   renderDatabase: () => {},
   renderDashboardStats: () => {},
   renderNotes: () => {},
+  renderSchedule: () => {},
+  renderTodaySchedule: () => {},
   renderProfile: () => {},
   renderProfileCategories: () => {},
   renderProfileAppearance: () => {},
@@ -333,6 +360,10 @@ export const hooks = {
   closeFocusMode: () => {},
   openPeekDrawer: () => {},
   closePeekDrawer: () => {},
+  openSchedulePeekDrawer: () => {},
+  openScheduleFormDrawer: () => {},
+  closeSchedulePeekDrawer: () => {},
+  openScheduleTimePopover: () => {},
   closePopover: () => {},
   openMediaPopover: () => {},
   closeCommandPalette: () => {},
@@ -367,6 +398,15 @@ export const ui = {
   activePeekTaskId: null,
   peekNotesTimer: null,
   peekCloseTimer: null,
+  activeSchedulePeekId: null,
+  schedulePeekCloseTimer: null,
+  scheduleSelectedDay: getLocalDayOfWeek(),
+  scheduleFormState: {
+    open: false,
+    mode: 'create',
+    editingId: null,
+    initialDay: null,
+  },
   pendingBackupImport: null,
   cmdPreviousFocus: null,
   shortcutsPreviousFocus: null,
@@ -742,6 +782,78 @@ export function syncLegacyNotesFromQuickNotes(targetState = state) {
   targetState.notesUpdatedAt = def.updatedAt;
 }
 
+export function normalizeClassSchedule(rawSchedule, validFolderIds) {
+  if (!Array.isArray(rawSchedule)) return [];
+  const seenIds = new Set();
+  const result = [];
+
+  rawSchedule.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const courseName =
+      typeof item.courseName === 'string'
+        ? item.courseName.replace(/\s+/g, ' ').trim().slice(0, 80)
+        : '';
+    if (!courseName) return;
+
+    const rawDay = Number.parseInt(item.day, 10);
+    if (!Number.isFinite(rawDay) || rawDay < 1 || rawDay > 7) return;
+
+    const startTime = normalizeTimeHHMM(String(item.startTime || ''));
+    const endTime = normalizeTimeHHMM(String(item.endTime || ''));
+    if (!startTime || !endTime) return;
+    const startMins = parseTimeToMinutes(startTime);
+    const endMins = parseTimeToMinutes(endTime);
+    if (startMins === null || endMins === null || endMins <= startMins) return;
+
+    let id = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+    if (!id || seenIds.has(id)) {
+      id = `cls_${generateId().slice(0, 12)}`;
+    }
+    seenIds.add(id);
+
+    let credits = null;
+    if (item.credits !== null && item.credits !== undefined && item.credits !== '') {
+      const parsedCredits = Number(item.credits);
+      if (Number.isFinite(parsedCredits) && parsedCredits > 0 && parsedCredits <= 24) {
+        credits = Math.round(parsedCredits * 10) / 10;
+      }
+    }
+
+    const folderId =
+      typeof item.folderId === 'string' && validFolderIds.has(item.folderId) ? item.folderId : null;
+
+    result.push({
+      id,
+      courseName,
+      day: rawDay,
+      startTime,
+      endTime,
+      room: typeof item.room === 'string' ? item.room.replace(/\s+/g, ' ').trim().slice(0, 200) : '',
+      lecturer:
+        typeof item.lecturer === 'string'
+          ? item.lecturer.replace(/\s+/g, ' ').trim().slice(0, 80)
+          : '',
+      credits,
+      color: normalizeCategoryColor(item.color, 'ocean'),
+      folderId,
+      notes: typeof item.notes === 'string' ? item.notes.slice(0, 2000) : '',
+      createdAt: typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : Date.now(),
+    });
+  });
+
+  result.sort((a, b) => {
+    if (a.day !== b.day) return a.day - b.day;
+    const sA = parseTimeToMinutes(a.startTime) ?? 0;
+    const sB = parseTimeToMinutes(b.startTime) ?? 0;
+    if (sA !== sB) return sA - sB;
+    const eA = parseTimeToMinutes(a.endTime) ?? 0;
+    const eB = parseTimeToMinutes(b.endTime) ?? 0;
+    return eA - eB;
+  });
+
+  return result.slice(0, MAX_SCHEDULE_ITEMS);
+}
+
 export function normalizeStateObject(parsed) {
   const folders = normalizeFolders(parsed.folders);
   const validFolderIds = new Set(folders.map((f) => f.id));
@@ -808,11 +920,17 @@ export function normalizeStateObject(parsed) {
   const resolvedCatFilter =
     rawCatFilter === 'all' ? 'all' : (categoryNameMap.get(rawCatFilter.toLowerCase()) || 'all');
 
+  const classSchedule = normalizeClassSchedule(parsed.classSchedule, validFolderIds);
+  const scheduleShowSunday =
+    typeof parsed.scheduleShowSunday === 'boolean'
+      ? parsed.scheduleShowSunday
+      : classSchedule.some((c) => c.day === 7);
+
   const normalized = {
     pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
     notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
     focusDate: isValidYMD(parsed.focusDate) ? parsed.focusDate : getTodayYMD(),
-    activePage: ['tasks', 'notes', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
+    activePage: ['tasks', 'notes', 'schedule', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
     activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
     activeFolderId,
     categoryFilter: resolvedCatFilter,
@@ -828,7 +946,11 @@ export function normalizeStateObject(parsed) {
     theme: THEMES.some((t) => t.key === parsed.theme) ? parsed.theme : 'warm-dark',
     accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : DEFAULT_ACCENT_KEY,
     customAccentColor: normalizeHexColor(parsed.customAccentColor),
-    sidebarAccentTint: Boolean(parsed.sidebarAccentTint),
+    sidebarAccentTint:
+      typeof parsed.sidebarAccentTint === 'boolean'
+        ? parsed.sidebarAccentTint
+        : DEFAULT_SIDEBAR_ACCENT_TINT,
+    scheduleShowSunday,
     sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
     dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
     statsCollapsed: Boolean(parsed.statsCollapsed),
@@ -841,6 +963,7 @@ export function normalizeStateObject(parsed) {
     focusStats: normalizeFocusStats(parsed.focusStats),
     categories,
     folders,
+    classSchedule,
     quickNotes,
     folderNotes: {},
     profile: normalizeProfile(parsed.profile),
@@ -875,7 +998,8 @@ export function createStarterState() {
     theme: 'warm-dark',
     accent: DEFAULT_ACCENT_KEY,
     customAccentColor: null,
-    sidebarAccentTint: false,
+    sidebarAccentTint: DEFAULT_SIDEBAR_ACCENT_TINT,
+    scheduleShowSunday: false,
     sortMode: 'manual',
     dueFilter: 'all',
     statsCollapsed: false,
@@ -885,6 +1009,7 @@ export function createStarterState() {
     focusStats: {},
     categories: createDefaultCategories(),
     folders: [createDefaultFolder()],
+    classSchedule: [],
     quickNotes: [],
     folderNotes: {
       [DEFAULT_FOLDER_ID]: { content: '', updatedAt: now },
@@ -1339,6 +1464,9 @@ export function extractBackupPayload(parsed) {
   if (payload.quickNotes !== undefined && !Array.isArray(payload.quickNotes)) {
     return { error: 'Daftar catatan terstruktur pada backup tidak valid.' };
   }
+  if (payload.classSchedule !== undefined && !Array.isArray(payload.classSchedule)) {
+    return { error: 'Jadwal kelas pada backup tidak valid.' };
+  }
   if (
     payload.folderNotes !== undefined &&
     (payload.folderNotes === null || typeof payload.folderNotes !== 'object' || Array.isArray(payload.folderNotes))
@@ -1450,6 +1578,30 @@ export function mergeBackupPayload(rawPayload) {
     };
   });
 
+  let addedSchedule = 0;
+  if (!Array.isArray(state.classSchedule)) state.classSchedule = [];
+  const existingScheduleIds = new Set(state.classSchedule.map((c) => c.id));
+  incoming.classSchedule.forEach((cls) => {
+    if (existingScheduleIds.has(cls.id) || state.classSchedule.length >= MAX_SCHEDULE_ITEMS) return;
+    existingScheduleIds.add(cls.id);
+    const resolvedFolderId = cls.folderId && existingFolderIds.has(cls.folderId) ? cls.folderId : null;
+    state.classSchedule.push({
+      ...cls,
+      folderId: resolvedFolderId,
+    });
+    if (cls.day === 7) state.scheduleShowSunday = true;
+    addedSchedule += 1;
+  });
+  state.classSchedule.sort((a, b) => {
+    if (a.day !== b.day) return a.day - b.day;
+    const sA = parseTimeToMinutes(a.startTime) ?? 0;
+    const sB = parseTimeToMinutes(b.startTime) ?? 0;
+    if (sA !== sB) return sA - sB;
+    const eA = parseTimeToMinutes(a.endTime) ?? 0;
+    const eB = parseTimeToMinutes(b.endTime) ?? 0;
+    return eA - eB;
+  });
+
   syncLegacyNotesFromQuickNotes(state);
   const res = trySaveState();
   if (!res.ok) {
@@ -1460,7 +1612,7 @@ export function mergeBackupPayload(rawPayload) {
     return { error: 'Penyimpanan browser penuh. Penggabungan dibatalkan.' };
   }
 
-  return { addedTasks, addedNotes, updatedNotes, addedFolders, addedCategories };
+  return { addedTasks, addedNotes, updatedNotes, addedFolders, addedCategories, addedSchedule };
 }
 
 export function applyPendingBackupImport(mode = 'replace') {
@@ -1476,6 +1628,7 @@ export function applyPendingBackupImport(mode = 'replace') {
     cancelPendingBackupImport(false);
     hooks.closePopover();
     hooks.closePeekDrawer();
+    hooks.closeSchedulePeekDrawer();
     hooks.renderAll();
     flashSaveIndicator();
     ui.backupGeneration += 1;
@@ -1485,6 +1638,7 @@ export function applyPendingBackupImport(mode = 'replace') {
     const parts = [];
     if (summary.addedTasks > 0) parts.push(`${summary.addedTasks} tugas`);
     if (summary.addedNotes > 0) parts.push(`${summary.addedNotes} catatan`);
+    if (summary.addedSchedule > 0) parts.push(`${summary.addedSchedule} jadwal kelas`);
     if (summary.addedFolders > 0) parts.push(`${summary.addedFolders} folder`);
     if (summary.addedCategories > 0) parts.push(`${summary.addedCategories} kategori`);
     const noteUpdateText = summary.updatedNotes > 0 ? `, ${summary.updatedNotes} catatan diperbarui` : '';
@@ -1520,13 +1674,16 @@ export function applyPendingBackupImport(mode = 'replace') {
   ui.calendarViewMonth = focus.getMonth();
   hooks.closePopover();
   hooks.closePeekDrawer();
+  hooks.closeSchedulePeekDrawer();
   hooks.syncFocusTaskAfterImport();
   hooks.renderAll();
   flashSaveIndicator();
   ui.backupGeneration += 1;
   clearUndoStack();
   hooks.clearAllToasts();
-  hooks.showToast(`Backup diimpor (replace): ${state.tasks.length} tugas dipulihkan.`);
+  const schedCount = Array.isArray(state.classSchedule) ? state.classSchedule.length : 0;
+  const schedNotice = schedCount > 0 ? ` & ${schedCount} jadwal kelas` : '';
+  hooks.showToast(`Backup diimpor (replace): ${state.tasks.length} tugas${schedNotice} dipulihkan.`);
 }
 
 export function stageBackupImportFile(file) {
@@ -1565,6 +1722,7 @@ export function stageBackupImportFile(file) {
     const noteCount = Array.isArray(result.payload.quickNotes) ? result.payload.quickNotes.length : 0;
     const folderCount = Array.isArray(result.payload.folders) ? result.payload.folders.length : 1;
     const catCount = Array.isArray(result.payload.categories) ? result.payload.categories.length : DEFAULT_CATEGORIES.length;
+    const scheduleCount = Array.isArray(result.payload.classSchedule) ? result.payload.classSchedule.length : 0;
 
     ui.pendingBackupImport = {
       payload: result.payload,
@@ -1574,7 +1732,7 @@ export function stageBackupImportFile(file) {
     };
 
     dom.importConfirmSummary.textContent =
-      `File "${fileName}" berisi ${taskCount} tugas (${doneCount} selesai), ${noteCount} catatan, ${folderCount} folder, dan ${catCount} kategori. Pilih "Gabungkan Data (Merge)" untuk menambah item baru tanpa menghapus data lokal, atau "Timpa Semua Data" untuk mengganti penuh.`;
+      `File "${fileName}" berisi ${taskCount} tugas (${doneCount} selesai), ${noteCount} catatan, ${scheduleCount} jadwal kelas, ${folderCount} folder, dan ${catCount} kategori. Pilih "Gabungkan Data (Merge)" untuk menambah item baru tanpa menghapus data lokal, atau "Timpa Semua Data" untuk mengganti penuh.`;
     dom.importConfirmBox.hidden = false;
     window.requestAnimationFrame(() => {
       dom.importConfirmBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -2153,12 +2311,13 @@ export function deleteSubtask(taskId, subtaskId) {
 }
 
 export function setPage(page) {
-  if (!['tasks', 'notes', 'archive', 'profile'].includes(page)) return;
+  if (!['tasks', 'notes', 'schedule', 'archive', 'profile'].includes(page)) return;
   if (page !== 'profile') {
     cancelPendingBackupImport(false);
   }
   hooks.closeFocusMode();
   hooks.closePeekDrawer();
+  hooks.closeSchedulePeekDrawer();
   state.activePage = page;
   hooks.closeMobileSidebar();
   saveStateSilent();

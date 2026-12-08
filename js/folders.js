@@ -4,7 +4,7 @@ import {
   FOLDER_ICONS,
   MAX_QUICK_NOTES,
   MAX_NOTE_CHECKLIST_ITEMS,
-} from './constants.js';
+} from './constants.js?v=7';
 import {
   generateId,
   getTodayYMD,
@@ -12,7 +12,7 @@ import {
   formatTimeHHMM,
   autoResizeTextarea,
   normalizeFolderColor,
-} from './utils.js';
+} from './utils.js?v=7';
 import {
   dom,
   state,
@@ -26,7 +26,7 @@ import {
   getDefaultCategoryName,
   addTask,
   syncLegacyNotesFromQuickNotes,
-} from './state.js';
+} from './state.js?v=7';
 
 // =========================================
 // Folder Lookup & Filtering
@@ -514,7 +514,7 @@ export function setActiveFolder(folderId, flushPeekNotesFn) {
   if (!ui.quickAddDraft.folderTouched) {
     ui.quickAddDraft.folderId = nextId !== 'all' ? nextId : DEFAULT_FOLDER_ID;
   }
-  if (state.activePage === 'profile') {
+  if (state.activePage === 'profile' || state.activePage === 'schedule') {
     state.activePage = 'tasks';
   }
   hooks.closeMobileSidebar();
@@ -550,7 +550,7 @@ export function createFolder({ name, icon, color }) {
   state.activeFolderId = newFolder.id;
   ui.quickAddDraft.folderId = newFolder.id;
   ui.quickAddDraft.folderTouched = false;
-  if (state.activePage === 'profile') {
+  if (state.activePage === 'profile' || state.activePage === 'schedule') {
     state.activePage = 'tasks';
   }
   saveState();
@@ -590,6 +590,9 @@ export function deleteFolder(folderId) {
   const removedFolder = { ...state.folders[idx] };
   const movedTaskIds = state.tasks.filter((t) => t.folderId === folderId).map((t) => t.id);
   const movedNoteIds = state.quickNotes.filter((n) => n.folderId === folderId).map((n) => n.id);
+  const affectedScheduleIds = (state.classSchedule || [])
+    .filter((c) => c.folderId === folderId)
+    .map((c) => c.id);
   const prevActiveFolderId = state.activeFolderId;
 
   state.folders.splice(idx, 1);
@@ -601,6 +604,11 @@ export function deleteFolder(folderId) {
   state.quickNotes.forEach((n) => {
     if (n.folderId === folderId) {
       n.folderId = DEFAULT_FOLDER_ID;
+    }
+  });
+  (state.classSchedule || []).forEach((c) => {
+    if (c.folderId === folderId) {
+      c.folderId = null;
     }
   });
   syncLegacyNotesFromQuickNotes(state);
@@ -631,6 +639,11 @@ export function deleteFolder(folderId) {
     state.quickNotes.forEach((n) => {
       if (movedNoteIds.includes(n.id)) {
         n.folderId = removedFolder.id;
+      }
+    });
+    (state.classSchedule || []).forEach((c) => {
+      if (affectedScheduleIds.includes(c.id)) {
+        c.folderId = removedFolder.id;
       }
     });
     syncLegacyNotesFromQuickNotes(state);

@@ -22,7 +22,7 @@ import {
   PROFILE_ROLES,
   PROFILE_LINK_KEYS,
   TOAST_DURATION_MS,
-} from './constants.js';
+} from './constants.js?v=7';
 import {
   formatIndonesianDate,
   formatTimeHHMM,
@@ -57,6 +57,7 @@ import {
   iconFile,
   iconLayout,
   iconCalendar,
+  iconCalendarDays,
   iconChevronLeft,
   iconChevronRight,
   iconCheckCircle,
@@ -78,7 +79,7 @@ import {
   iconNotesDoc,
   createFolderIcon,
   createFolderDot,
-} from './utils.js';
+} from './utils.js?v=7';
 import {
   dom,
   state,
@@ -117,7 +118,7 @@ import {
   updateCategory,
   deleteCategory,
   exportBackup,
-} from './state.js';
+} from './state.js?v=7';
 import {
   getFolderById,
   getActiveFolder,
@@ -138,14 +139,24 @@ import {
   updateFolder,
   deleteFolder,
   updateTaskFolder,
-} from './folders.js';
+} from './folders.js?v=7';
 import {
   focusTimer,
   renderFocusMiniPill,
   renderFocusMode,
   openFocusMode,
   closeFocusMode,
-} from './focus.js';
+} from './focus.js?v=7';
+import {
+  getDayMeta,
+  renderSchedulePage,
+  renderTodayScheduleWidget,
+  renderSchedulePeekDrawer,
+  openSchedulePeekDrawer,
+  openScheduleFormDrawer,
+  closeSchedulePeekDrawer,
+  buildScheduleTimePopover,
+} from './schedule.js?v=7';
 
 // =========================================
 // Toast Notifications
@@ -607,6 +618,7 @@ export function getCurrentPageTitle() {
   if (state.activePage === 'notes') {
     return activeFolder ? `${state.notesTitle} · ${activeFolder.name}` : state.notesTitle;
   }
+  if (state.activePage === 'schedule') return 'Jadwal Kelas';
   if (state.activePage === 'archive') {
     return activeFolder ? `Arsip Selesai · ${activeFolder.name}` : 'Arsip Selesai';
   }
@@ -655,6 +667,7 @@ export function renderActiveFolderBanner(barEl, activeFolder) {
 export function renderPageRouting() {
   dom.pageTasks.hidden = state.activePage !== 'tasks';
   dom.pageNotes.hidden = state.activePage !== 'notes';
+  if (dom.pageSchedule) dom.pageSchedule.hidden = state.activePage !== 'schedule';
   dom.pageArchive.hidden = state.activePage !== 'archive';
   dom.pageProfile.hidden = state.activePage !== 'profile';
 
@@ -721,6 +734,8 @@ export function renderPageRouting() {
 
   if (state.activePage === 'notes') {
     dom.breadcrumbCurrent.textContent = state.notesTitle;
+  } else if (state.activePage === 'schedule') {
+    dom.breadcrumbCurrent.textContent = 'Jadwal Kelas';
   } else if (state.activePage === 'archive') {
     dom.breadcrumbCurrent.textContent = 'Arsip Selesai';
   } else if (state.activePage === 'profile') {
@@ -749,6 +764,9 @@ export function renderStatsAndProperties() {
   const isAllGlobalDone = globalTotal > 0 && globalPercent === 100;
   const unarchivedCount = state.tasks.filter((t) => !t.archived).length;
   dom.sidebarTasksCount.textContent = String(unarchivedCount);
+  if (dom.sidebarScheduleCount) {
+    dom.sidebarScheduleCount.textContent = String((state.classSchedule || []).length);
+  }
   dom.sidebarArchiveCount.textContent = String(globalDone);
   dom.sidebarProgressText.textContent = `${globalDone}/${globalTotal}`;
   dom.sidebarProgressFill.style.width = `${globalPercent}%`;
@@ -3061,6 +3079,7 @@ export function flushPeekNotes() {
 export function openPeekDrawer(taskId) {
   const task = state.tasks.find((t) => t.id === taskId);
   if (!task) return;
+  closeSchedulePeekDrawer();
   flushPeekNotes();
   window.clearTimeout(ui.peekCloseTimer);
   ui.activePeekTaskId = taskId;
@@ -3281,7 +3300,12 @@ export function openSubtaskInlineCreator() {
 export function closePopover(restoreFocus = false) {
   const trigger = ui.activePopover ? ui.activePopover.triggerEl : null;
   dom.popover.hidden = true;
-  dom.popover.classList.remove('notion-popover--datepicker', 'notion-popover--media', 'notion-popover--theme');
+  dom.popover.classList.remove(
+    'notion-popover--datepicker',
+    'notion-popover--timepicker',
+    'notion-popover--media',
+    'notion-popover--theme'
+  );
   dom.popover.style.maxHeight = '';
   dom.popover.style.overflowY = '';
   dom.popover.style.visibility = '';
@@ -3379,7 +3403,16 @@ export function buildPopoverCategoryFooter({ onCreated, triggerEl }) {
   dom.popover.appendChild(footerWrap);
 }
 
-export function openPopover({ type, triggerEl, taskId = null, folderId = null, noteId = null }) {
+export function openPopover({
+  type,
+  triggerEl,
+  taskId = null,
+  folderId = null,
+  noteId = null,
+  currentValue = null,
+  referenceStartTime = null,
+  onSelect = null,
+}) {
   if (ui.activePopover && ui.activePopover.triggerEl === triggerEl && ui.activePopover.type === type) {
     closePopover();
     return;
@@ -3387,6 +3420,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
 
   ui.activePopover = { type, triggerEl, taskId, folderId, noteId };
   dom.popover.classList.toggle('notion-popover--datepicker', type === 'datepicker');
+  dom.popover.classList.toggle('notion-popover--timepicker', type === 'schedule-time');
   dom.popover.classList.toggle('notion-popover--media', type === 'cover-bg');
   dom.popover.classList.toggle('notion-popover--theme', type === 'theme');
   dom.popover.replaceChildren();
@@ -4101,6 +4135,12 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null, n
     }
 
     renderPickerContents();
+  } else if (type === 'schedule-time') {
+    buildScheduleTimePopover(dom.popover, {
+      currentValue,
+      referenceStartTime,
+      onSelect,
+    });
   }
 
   positionPopover(triggerEl);
@@ -4226,7 +4266,7 @@ export function buildCommandItems(query) {
       run: () => {
         closeFocusMode();
         closePeekDrawer();
-        if (state.activePage === 'profile') state.activePage = 'tasks';
+        if (state.activePage === 'profile' || state.activePage === 'schedule') state.activePage = 'tasks';
         setActiveFolder('all', flushPeekNotes);
       },
     },
@@ -4242,7 +4282,7 @@ export function buildCommandItems(query) {
       run: () => {
         closeFocusMode();
         closePeekDrawer();
-        if (state.activePage === 'profile') state.activePage = 'tasks';
+        if (state.activePage === 'profile' || state.activePage === 'schedule') state.activePage = 'tasks';
         setActiveFolder(folder.id, flushPeekNotes);
       },
     })),
@@ -4251,6 +4291,23 @@ export function buildCommandItems(query) {
   folderItems.forEach((fItem) => {
     if (!q || fItem.title.toLowerCase().includes(q) || fItem.keywords.includes(q)) {
       list.push(fItem);
+    }
+  });
+
+  (state.classSchedule || []).forEach((cls) => {
+    const dayMeta = getDayMeta(cls.day);
+    const hay = `${cls.courseName} ${cls.room} ${cls.lecturer} ${dayMeta.full}`.toLowerCase();
+    if (!q || hay.includes(q)) {
+      list.push({
+        group: 'Jadwal Kelas',
+        title: cls.courseName,
+        meta: `${dayMeta.short} · ${cls.startTime}–${cls.endTime}`,
+        icon: 'calendar-days',
+        run: () => {
+          setPage('schedule');
+          openSchedulePeekDrawer(cls.id);
+        },
+      });
     }
   });
 
@@ -4270,6 +4327,25 @@ export function buildCommandItems(query) {
       meta: 'Halaman',
       icon: 'file',
       run: () => setPage('notes'),
+    },
+    {
+      group: 'Halaman',
+      title: 'Buka halaman Jadwal Kelas',
+      keywords: 'jadwal kelas schedule kuliah mata kuliah sks',
+      meta: 'Halaman',
+      icon: 'calendar-days',
+      run: () => setPage('schedule'),
+    },
+    {
+      group: 'Jadwal Kelas',
+      title: 'Tambah Jadwal Kelas Baru',
+      keywords: 'tambah jadwal kelas baru matkul kuliah',
+      meta: 'Jadwal',
+      icon: 'plus',
+      run: () => {
+        setPage('schedule');
+        openScheduleFormDrawer({ mode: 'create' });
+      },
     },
     {
       group: 'Halaman',
@@ -4455,6 +4531,8 @@ export function renderCommandResults(query) {
       left.appendChild(createFolderIcon(item.folder.icon, 14));
     } else if (item.icon === 'layers') {
       left.appendChild(iconLayers(14));
+    } else if (item.icon === 'calendar-days') {
+      left.appendChild(iconCalendarDays(14));
     } else if (item.icon === 'plus') {
       left.appendChild(iconPlus(14));
     } else if (item.icon === 'layout') {
@@ -4529,10 +4607,12 @@ export function renderAll() {
   renderPageRouting();
   renderSidebarFolders();
   renderStatsAndProperties();
+  renderTodayScheduleWidget();
   renderDashboardStats();
   renderPriorityCallout();
   renderDatabase();
   renderNotes();
+  renderSchedulePage();
   renderArchive();
   renderProfile();
   renderQuickAddChips();
@@ -4542,5 +4622,8 @@ export function renderAll() {
   }
   if (ui.activePeekTaskId) {
     renderPeekDrawer();
+  }
+  if (ui.activeSchedulePeekId && !ui.scheduleFormState.open) {
+    renderSchedulePeekDrawer();
   }
 }

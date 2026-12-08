@@ -1,4 +1,4 @@
-import { FOCUS_PRESETS } from './constants.js';
+import { FOCUS_PRESETS } from './constants.js?v=7';
 import {
   getTodayYMD,
   getStatusLabel,
@@ -19,7 +19,7 @@ import {
   iconVolumeX,
   iconBell,
   iconBellOff,
-} from './utils.js';
+} from './utils.js?v=7';
 import {
   dom,
   state,
@@ -28,7 +28,7 @@ import {
   saveState,
   getTodayFocusStats,
   getCategoryColorKey,
-} from './state.js';
+} from './state.js?v=7';
 
 let focusAudioCtx = null;
 
@@ -563,6 +563,7 @@ export function openFocusMode(taskId) {
   hooks.closeCommandPalette();
   hooks.closeShortcutsModal();
   hooks.closePeekDrawer();
+  hooks.closeSchedulePeekDrawer();
   hooks.closeMobileSidebar();
 
   if (taskId !== undefined) {

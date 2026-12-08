@@ -2,7 +2,7 @@ import {
   DUE_FILTERS,
   KEYBOARD_SHORTCUTS,
   MAX_PRIORITIES,
-} from './constants.js';
+} from './constants.js?v=7';
 import {
   autoResizeTextarea,
   getStatusLabel,
@@ -10,7 +10,7 @@ import {
   isMobileViewport,
   parseYMD,
   sanitizeLinkURL,
-} from './utils.js';
+} from './utils.js?v=7';
 import {
   dom,
   initDom,
@@ -42,7 +42,7 @@ import {
   setPage,
   setView,
   setSidebarAccentTint,
-} from './state.js';
+} from './state.js?v=7';
 import {
   flushPendingNotesSave,
   getActiveInlineNotesFolderId,
@@ -59,7 +59,7 @@ import {
   convertNoteToTask,
   resetDatabaseFilters,
   setActiveFolder,
-} from './folders.js';
+} from './folders.js?v=7';
 import {
   focusTimer,
   unlockFocusAudio,
@@ -76,7 +76,16 @@ import {
   renderFocusMiniPill,
   openFocusMode,
   closeFocusMode,
-} from './focus.js';
+} from './focus.js?v=7';
+import {
+  bindScheduleEvents,
+  startScheduleLiveTicker,
+  renderSchedulePage,
+  renderTodayScheduleWidget,
+  openSchedulePeekDrawer,
+  openScheduleFormDrawer,
+  closeSchedulePeekDrawer,
+} from './schedule.js?v=7';
 import {
   clearAllToasts,
   showToast,
@@ -120,7 +129,7 @@ import {
   closeShortcutsModal,
   closeMobileSidebar,
   renderAll,
-} from './render.js';
+} from './render.js?v=7';
 
 // =========================================
 // Delegated Task Interactions
@@ -1253,6 +1262,9 @@ function bindEvents() {
   if (peekBodyEl) {
     peekBodyEl.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
   }
+  if (dom.schedulePeekBody) {
+    dom.schedulePeekBody.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
+  }
   dom.focusOverlay.addEventListener('scroll', handleActivePopoverScroll, { passive: true });
 
   dom.focusMinimizeBtn.addEventListener('click', () => closeFocusMode(true));
@@ -1362,6 +1374,11 @@ function bindEvents() {
       if (ui.activePeekTaskId) {
         e.preventDefault();
         closePeekDrawer();
+        return;
+      }
+      if (ui.activeSchedulePeekId || ui.scheduleFormState.open) {
+        e.preventDefault();
+        closeSchedulePeekDrawer();
         return;
       }
       if (ui.folderUiState.creating || ui.folderUiState.editingId || ui.folderUiState.deletingId) {
@@ -1474,6 +1491,8 @@ function init() {
     renderDatabase,
     renderDashboardStats,
     renderNotes,
+    renderSchedule: renderSchedulePage,
+    renderTodaySchedule: renderTodayScheduleWidget,
     renderProfile,
     renderProfileCategories,
     renderProfileAppearance,
@@ -1486,6 +1505,10 @@ function init() {
     closeFocusMode,
     openPeekDrawer,
     closePeekDrawer,
+    openSchedulePeekDrawer,
+    openScheduleFormDrawer,
+    closeSchedulePeekDrawer,
+    openScheduleTimePopover: (opts) => openPopover({ type: 'schedule-time', ...opts }),
     closePopover,
     openMediaPopover: refreshOpenMediaPopover,
     closeCommandPalette,
@@ -1503,6 +1526,8 @@ function init() {
   ui.calendarViewMonth = initialFocus.getMonth();
   renderAll();
   bindEvents();
+  bindScheduleEvents();
+  startScheduleLiveTicker();
   registerServiceWorker();
 }
 

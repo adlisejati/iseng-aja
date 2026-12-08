@@ -1,9 +1,21 @@
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 7;
 export const STORAGE_KEY = 'daily_workspace_notion_v2';
 export const MAX_PRIORITIES = 3;
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const DEFAULT_FOLDER_ID = 'umum';
 export const MAX_FOLDERS = 50;
+export const DEFAULT_SIDEBAR_ACCENT_TINT = true;
+export const MAX_SCHEDULE_ITEMS = 200;
+
+export const SCHEDULE_DAYS = [
+  { day: 1, short: 'Sen', full: 'Senin' },
+  { day: 2, short: 'Sel', full: 'Selasa' },
+  { day: 3, short: 'Rab', full: 'Rabu' },
+  { day: 4, short: 'Kam', full: 'Kamis' },
+  { day: 5, short: 'Jum', full: 'Jumat' },
+  { day: 6, short: 'Sab', full: 'Sabtu' },
+  { day: 7, short: 'Min', full: 'Minggu' },
+];
 
 export const FOLDER_ICONS = [
   { key: 'folder', label: 'Folder' },
@@ -48,6 +60,7 @@ export const CATEGORY_COLORS = [
   { key: 'violet', label: 'Ungu', varName: '--cat-color-violet' },
   { key: 'slate', label: 'Slate', varName: '--cat-color-slate' },
 ];
+export const SCHEDULE_COLORS = CATEGORY_COLORS;
 
 export const MAX_CATEGORIES = 30;
 export const DEFAULT_CATEGORIES = [

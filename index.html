@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -73,6 +73,24 @@
                 <line x1="16" y1="17" x2="8" y2="17"></line>
               </svg>
               <span class="sidebar-item-label">Catatan Kilat</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="sidebar-item" data-page="schedule">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <path d="M8 14h.01"></path>
+                <path d="M12 14h.01"></path>
+                <path d="M16 14h.01"></path>
+                <path d="M8 18h.01"></path>
+                <path d="M12 18h.01"></path>
+                <path d="M16 18h.01"></path>
+              </svg>
+              <span class="sidebar-item-label">Jadwal Kelas</span>
+              <span id="sidebar-schedule-count" class="sidebar-count mono">0</span>
             </button>
           </li>
           <li>
@@ -334,6 +352,9 @@
           </section>
 
           <hr class="notion-divider">
+
+          <!-- Strip Widget "Jadwal Hari Ini" (tampil hanya bila ada kelas hari ini) -->
+          <section id="today-schedule-widget" class="today-schedule-widget" aria-label="Jadwal Hari Ini" hidden></section>
 
           <!-- Blok Prioritas Hari Ini (Authentic Notion Callout: bg #252525, border 1px #2F2F2F, NO thick left blue bar) -->
           <section class="callout-block" aria-labelledby="priority-heading">
@@ -949,6 +970,55 @@
         </div>
 
         <!-- =========================================
+             PAGE 2B: JADWAL KELAS (CLASS SCHEDULE)
+             ========================================= -->
+        <div id="page-schedule" class="page-canvas page-canvas--wide" hidden>
+          <div class="page-header">
+            <div class="page-icon-wrap" aria-hidden="true">
+              <svg class="icon page-icon-svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+                <path d="M8 14h.01"></path>
+                <path d="M12 14h.01"></path>
+                <path d="M16 14h.01"></path>
+                <path d="M8 18h.01"></path>
+                <path d="M12 18h.01"></path>
+                <path d="M16 18h.01"></path>
+              </svg>
+            </div>
+            <h1 class="page-title page-title--static">Jadwal Kelas</h1>
+          </div>
+
+          <section id="schedule-summary-bar" class="schedule-summary-bar" aria-label="Ringkasan jadwal kelas"></section>
+
+          <div id="schedule-empty-state" class="db-empty-state schedule-empty-state" hidden>
+            <div class="db-empty-icon" aria-hidden="true">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </div>
+            <p class="db-empty-title">Belum ada jadwal kelas</p>
+            <p class="db-empty-desc">Tambahkan jadwal kuliah atau sesi belajar rutin untuk memantau kelas yang sedang berlangsung, total SKS, dan bentrok jadwal.</p>
+            <button type="button" id="schedule-empty-add-btn" class="btn-notion-new db-empty-action-btn" data-schedule-action="add-new">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Tambah Jadwal Pertama</span>
+            </button>
+          </div>
+
+          <div id="schedule-mobile-tabs" class="schedule-mobile-tabs" role="tablist" aria-label="Pilih hari jadwal kelas" hidden></div>
+          <div id="schedule-mobile-list" class="schedule-mobile-list" hidden></div>
+          <div id="schedule-desktop-grid" class="schedule-desktop-grid" hidden></div>
+        </div>
+
+        <!-- =========================================
              PAGE 3: ARSIP SELESAI
              ========================================= -->
         <div id="page-archive" class="page-canvas" hidden>
@@ -1178,8 +1248,8 @@
                   <span>Tint Aksen Sidebar</span>
                 </div>
                 <div class="prop-value appearance-toggle-row">
-                  <button type="button" id="profile-sidebar-tint-toggle" class="toggle-switch" role="switch" aria-checked="false" aria-label="Aktifkan tint aksen halus pada sidebar"></button>
-                  <span class="appearance-toggle-desc">Sapuan tipis (~4%) warna aksen di latar sidebar</span>
+                  <button type="button" id="profile-sidebar-tint-toggle" class="toggle-switch" role="switch" aria-checked="true" aria-label="Aktifkan tint aksen halus pada sidebar"></button>
+                  <span class="appearance-toggle-desc">Sapuan tipis (~4–5%) warna aksen di sidebar &amp; kartu ringkasan</span>
                 </div>
               </div>
               <div class="prop-row prop-row--media">
@@ -1226,7 +1296,7 @@
           <!-- Pengaturan Data -->
           <section class="profile-section" aria-labelledby="data-heading">
             <h2 id="data-heading" class="database-title">Pengaturan Data</h2>
-            <p class="data-hint">Backup mencakup profil, folder, kategori, tugas, catatan, serta pengaturan cover dan background. Impor mendukung mode gabungkan (Merge) atau timpa penuh.</p>
+            <p class="data-hint">Backup mencakup profil, folder, kategori, tugas, catatan, jadwal kelas, serta pengaturan cover dan background. Impor mendukung mode gabungkan (Merge) atau timpa penuh.</p>
             <div id="backup-reminder-banner" class="backup-reminder-banner" role="status" hidden></div>
             <div class="data-actions">
               <button type="button" id="export-backup-btn" class="btn-outline">
@@ -1455,6 +1525,45 @@
     </div>
   </aside>
 
+  <!-- Schedule Side Peek Drawer (Detail Kelas & Form Tambah/Edit) -->
+  <div id="schedule-peek-backdrop" class="peek-backdrop" hidden></div>
+  <aside id="schedule-peek-drawer" class="peek-drawer schedule-peek-drawer" role="dialog" aria-modal="true" aria-labelledby="schedule-peek-title" hidden>
+    <div class="peek-topbar">
+      <div class="peek-crumb">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span id="schedule-peek-crumb-label">Detail Jadwal Kelas</span>
+      </div>
+      <div class="peek-topbar-actions">
+        <button type="button" id="schedule-peek-edit-btn" class="topbar-btn" title="Edit jadwal kelas" aria-label="Edit jadwal kelas">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span>Edit</span>
+        </button>
+        <button type="button" id="schedule-peek-delete-btn" class="icon-btn is-danger" title="Hapus jadwal kelas" aria-label="Hapus jadwal kelas">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"></path>
+            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+          </svg>
+        </button>
+        <button type="button" id="schedule-peek-close-btn" class="icon-btn" title="Tutup panel (Esc)" aria-label="Tutup panel detail jadwal">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div id="schedule-peek-body" class="peek-body"></div>
+  </aside>
+
   <!-- Fullscreen Focus Mode & Pomodoro -->
   <section id="focus-overlay" class="focus-overlay" role="dialog" aria-modal="true" aria-labelledby="focus-heading" hidden>
     <header class="focus-topbar">
@@ -1565,7 +1674,7 @@
           type="text"
           id="cmd-input"
           class="cmd-input"
-          placeholder="Cari tugas, folder, halaman, tema, atau buat tugas..."
+          placeholder="Cari tugas, jadwal kelas, folder, halaman, tema, atau buat tugas..."
           autocomplete="off"
         >
         <kbd class="kbd-hint mono">Esc</kbd>
@@ -1644,6 +1753,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=6"></script>
+  <script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>
