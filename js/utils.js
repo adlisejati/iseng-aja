@@ -1,6 +1,7 @@
 import {
   SVG_NS,
   STATUSES,
+  RECURRENCE_OPTIONS,
   MONTHS_SHORT_ID,
   FOLDER_COLORS,
 } from './constants.js';
@@ -86,6 +87,30 @@ export function addDaysYMD(ymd, offsetDays) {
   const dt = parseYMD(ymd);
   dt.setDate(dt.getDate() + offsetDays);
   return toYMD(dt);
+}
+
+export function addMonthsYMD(ymd, offsetMonths) {
+  const dt = parseYMD(ymd);
+  const origDay = dt.getDate();
+  const targetMonthIndex = dt.getMonth() + offsetMonths;
+  const targetYear = dt.getFullYear() + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const maxDayInMonth = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+  return toYMD(new Date(targetYear, normalizedMonth, Math.min(origDay, maxDayInMonth)));
+}
+
+export function getNextRecurrenceDueDate(currentDueDate, recurrence) {
+  if (!recurrence || recurrence === 'none') return currentDueDate || null;
+  const base = isValidYMD(currentDueDate) ? currentDueDate : getTodayYMD();
+  if (recurrence === 'daily') return addDaysYMD(base, 1);
+  if (recurrence === 'weekly') return addDaysYMD(base, 7);
+  if (recurrence === 'monthly') return addMonthsYMD(base, 1);
+  return currentDueDate || null;
+}
+
+export function getRecurrenceLabel(key) {
+  const found = RECURRENCE_OPTIONS.find((r) => r.key === key);
+  return found ? found.label : 'Sekali';
 }
 
 export function isTaskOverdue(task) {
@@ -509,6 +534,71 @@ export function iconUpload(size = 16) {
       { tag: 'path', attrs: { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' } },
       { tag: 'polyline', attrs: { points: '17 8 12 3 7 8' } },
       { tag: 'line', attrs: { x1: '12', y1: '3', x2: '12', y2: '15' } },
+    ],
+    size
+  );
+}
+
+export function iconRepeat(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '17 1 21 5 17 9' } },
+      { tag: 'path', attrs: { d: 'M3 11V9a4 4 0 0 1 4-4h14' } },
+      { tag: 'polyline', attrs: { points: '7 23 3 19 7 15' } },
+      { tag: 'path', attrs: { d: 'M21 13v2a4 4 0 0 1-4 4H3' } },
+    ],
+    size
+  );
+}
+
+export function iconBell(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9' } },
+      { tag: 'path', attrs: { d: 'M13.73 21a2 2 0 0 1-3.46 0' } },
+    ],
+    size
+  );
+}
+
+export function iconBellOff(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M13.73 21a2 2 0 0 1-3.46 0' } },
+      { tag: 'path', attrs: { d: 'M18.63 13A17.89 17.89 0 0 1 18 8' } },
+      { tag: 'path', attrs: { d: 'M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14' } },
+      { tag: 'path', attrs: { d: 'M18 8a6 6 0 0 0-9.33-5' } },
+      { tag: 'line', attrs: { x1: '1', y1: '1', x2: '23', y2: '23' } },
+    ],
+    size
+  );
+}
+
+export function iconX(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'line', attrs: { x1: '18', y1: '6', x2: '6', y2: '18' } },
+      { tag: 'line', attrs: { x1: '6', y1: '6', x2: '18', y2: '18' } },
+    ],
+    size
+  );
+}
+
+export function iconArrowUpRight(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'line', attrs: { x1: '7', y1: '17', x2: '17', y2: '7' } },
+      { tag: 'polyline', attrs: { points: '7 7 17 7 17 17' } },
+    ],
+    size
+  );
+}
+
+export function iconTag(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z' } },
+      { tag: 'line', attrs: { x1: '7', y1: '7', x2: '7.01', y2: '7' } },
     ],
     size
   );

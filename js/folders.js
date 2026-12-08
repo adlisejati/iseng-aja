@@ -3,6 +3,8 @@ import {
   MAX_FOLDERS,
   FOLDER_ICONS,
   FOLDER_COLORS,
+  MAX_QUICK_NOTES,
+  MAX_NOTE_CHECKLIST_ITEMS,
 } from './constants.js';
 import {
   generateId,
@@ -21,6 +23,9 @@ import {
   trySaveState,
   saveStateSilent,
   saveState,
+  getDefaultCategoryName,
+  addTask,
+  syncLegacyNotesFromQuickNotes,
 } from './state.js';
 
 // =========================================
@@ -140,17 +145,54 @@ export function resetDatabaseFilters() {
 }
 
 // =========================================
-// Per-Folder Notes Persistence
+// Upgraded Catatan Kilat (Pin, Checklist Ringan, Ubah Jadi Tugas)
 // =========================================
-export function getFolderNoteEntry(folderId) {
-  const targetId = state.folders.some((f) => f.id === folderId) ? folderId : DEFAULT_FOLDER_ID;
-  if (!state.folderNotes || typeof state.folderNotes !== 'object') {
-    state.folderNotes = {};
-  }
-  if (!state.folderNotes[targetId]) {
-    state.folderNotes[targetId] = { content: '', updatedAt: Date.now() };
-  }
-  return state.folderNotes[targetId];
+export function sortQuickNotesList(list) {
+  return list.slice().sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+      return a.pinned ? -1 : 1;
+    }
+    if (a.pinned && b.pinned) {
+      return (b.pinnedAt || b.updatedAt || 0) - (a.pinnedAt || a.updatedAt || 0);
+    }
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+}
+
+export function getScopedQuickNotes(folderIdOverride = null) {
+  const targetFolderId = folderIdOverride !== null ? folderIdOverride : state.activeFolderId;
+  const scoped =
+    !targetFolderId || targetFolderId === 'all'
+      ? state.quickNotes
+      : state.quickNotes.filter((n) => n.folderId === targetFolderId);
+  return sortQuickNotesList(scoped);
+}
+
+export function getPrimaryNoteForFolder(folderId) {
+  const fid = state.folders.some((f) => f.id === folderId) ? folderId : DEFAULT_FOLDER_ID;
+  const scoped = getScopedQuickNotes(fid);
+  return scoped[0] || null;
+}
+
+export function ensurePrimaryNoteForFolder(folderId) {
+  const existing = getPrimaryNoteForFolder(folderId);
+  if (existing) return existing;
+  const fid = state.folders.some((f) => f.id === folderId) ? folderId : DEFAULT_FOLDER_ID;
+  const now = Date.now();
+  const created = {
+    id: `note_${generateId().slice(0, 12)}`,
+    folderId: fid,
+    title: '',
+    content: '',
+    pinned: false,
+    pinnedAt: 0,
+    checklist: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  state.quickNotes.unshift(created);
+  syncLegacyNotesFromQuickNotes(state);
+  return created;
 }
 
 export function getActiveInlineNotesFolderId() {
@@ -174,31 +216,11 @@ export function flushPendingNotesSave() {
   }
 }
 
-export function commitFolderNoteChange(folderId, nextContent) {
-  const entry = getFolderNoteEntry(folderId);
-  entry.content = nextContent;
-  entry.updatedAt = Date.now();
-  if (folderId === DEFAULT_FOLDER_ID) {
-    state.notes = entry.content;
-    state.notesUpdatedAt = entry.updatedAt;
+export function scheduleDebouncedNotesSave() {
+  if (dom.saveStatus) {
+    dom.saveStatus.textContent = 'Menyimpan...';
+    dom.saveStatus.classList.add('is-saving');
   }
-
-  if (state.activeFolderId === 'all') {
-    const totalWords = state.folders.reduce((acc, f) => {
-      const txt = getFolderNoteEntry(f.id).content.trim();
-      return acc + (txt ? txt.split(/\s+/).length : 0);
-    }, 0);
-    dom.notesWordCount.textContent = `${totalWords} kata`;
-    dom.notesUpdatedAt.textContent = formatTimeHHMM(entry.updatedAt);
-  } else if (state.activeFolderId === folderId) {
-    const words = entry.content.trim() ? entry.content.trim().split(/\s+/).length : 0;
-    dom.notesWordCount.textContent = `${words} kata`;
-    dom.notesUpdatedAt.textContent = formatTimeHHMM(entry.updatedAt);
-  }
-
-  dom.saveStatus.textContent = 'Menyimpan...';
-  dom.saveStatus.classList.add('is-saving');
-
   window.clearTimeout(ui.notesSaveTimer);
   ui.notesSaveTimer = window.setTimeout(() => {
     ui.notesSaveTimer = null;
@@ -206,45 +228,269 @@ export function commitFolderNoteChange(folderId, nextContent) {
     if (!res.ok && res.quotaExceeded) {
       hooks.showToast('Penyimpanan browser penuh. Catatan belum dapat disimpan.', 'warning');
     }
-    dom.saveStatus.textContent = 'Tersimpan';
-    dom.saveStatus.classList.remove('is-saving');
+    if (dom.saveStatus) {
+      dom.saveStatus.textContent = 'Tersimpan';
+      dom.saveStatus.classList.remove('is-saving');
+    }
   }, 300);
 }
 
-export function handleNotesInput(sourceEl) {
-  const isInline = sourceEl === dom.inlineNotesEditor;
-  const folderId = isInline
-    ? getActiveInlineNotesFolderId()
-    : state.activeFolderId !== 'all'
-      ? state.activeFolderId
-      : DEFAULT_FOLDER_ID;
-
-  commitFolderNoteChange(folderId, sourceEl.value);
-
-  if (isInline && state.activeFolderId === folderId) {
-    dom.fullNotesEditor.value = sourceEl.value;
-    autoResizeTextarea(dom.fullNotesEditor, 360);
-  } else if (!isInline && getActiveInlineNotesFolderId() === folderId) {
-    dom.inlineNotesEditor.value = sourceEl.value;
-    autoResizeTextarea(dom.inlineNotesEditor, 120);
-  }
-
-  autoResizeTextarea(sourceEl, isInline ? 120 : 360);
+export function refreshNotesPageMetaCounters() {
+  const scoped = getScopedQuickNotes();
+  const totalWords = scoped.reduce((acc, n) => {
+    const txt = (n.content || '').trim();
+    return acc + (txt ? txt.split(/\s+/).length : 0);
+  }, 0);
+  const latestUpdate = scoped.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0) || Date.now();
+  if (dom.notesWordCount) dom.notesWordCount.textContent = `${totalWords} kata`;
+  if (dom.notesUpdatedAt) dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
 }
 
-export function handleFolderNoteCardInput(folderId, textareaEl) {
-  commitFolderNoteChange(folderId, textareaEl.value);
+export function createQuickNote({ folderId = null, title = '', content = '' } = {}) {
+  flushPendingNotesSave();
+  if (state.quickNotes.length >= MAX_QUICK_NOTES) {
+    hooks.showToast(`Maksimal ${MAX_QUICK_NOTES} catatan tercapai.`, 'warning');
+    return null;
+  }
+  const resolvedFolderId =
+    folderId && state.folders.some((f) => f.id === folderId)
+      ? folderId
+      : state.activeFolderId !== 'all' && state.folders.some((f) => f.id === state.activeFolderId)
+        ? state.activeFolderId
+        : DEFAULT_FOLDER_ID;
+  const now = Date.now();
+  const note = {
+    id: `note_${generateId().slice(0, 12)}`,
+    folderId: resolvedFolderId,
+    title: typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 80) : '',
+    content: typeof content === 'string' ? content : '',
+    pinned: false,
+    pinnedAt: 0,
+    checklist: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  state.quickNotes.unshift(note);
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+  return note;
+}
+
+export function commitQuickNoteChange(noteId, { title, content }, sourceTextarea = null) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note) return;
+
+  if (typeof title === 'string') {
+    note.title = title.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  if (typeof content === 'string') {
+    note.content = content;
+  }
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  refreshNotesPageMetaCounters();
+
+  if (sourceTextarea) {
+    const card = sourceTextarea.closest('[data-note-id]');
+    const countSpan = card ? card.querySelector(`[data-note-word-count="${CSS.escape(noteId)}"]`) : null;
+    if (countSpan) {
+      const wc = note.content.trim() ? note.content.trim().split(/\s+/).length : 0;
+      countSpan.textContent = `${wc} kata`;
+    }
+  }
+
+  const inlineFid = getActiveInlineNotesFolderId();
+  const primary = getPrimaryNoteForFolder(inlineFid);
+  if (primary && primary.id === note.id && dom.inlineNotesEditor && document.activeElement !== dom.inlineNotesEditor) {
+    dom.inlineNotesEditor.value = note.content;
+    autoResizeTextarea(dom.inlineNotesEditor, 110);
+  }
+
+  scheduleDebouncedNotesSave();
+}
+
+export function handleInlineNotesInput(textareaEl) {
+  const inlineFid = getActiveInlineNotesFolderId();
+  const note = ensurePrimaryNoteForFolder(inlineFid);
+  commitQuickNoteChange(note.id, { content: textareaEl.value });
   autoResizeTextarea(textareaEl, 110);
-  if (getActiveInlineNotesFolderId() === folderId && dom.inlineNotesEditor.value !== textareaEl.value) {
-    dom.inlineNotesEditor.value = textareaEl.value;
-    autoResizeTextarea(dom.inlineNotesEditor, 120);
+
+  if (dom.notesCardsList) {
+    const matchingTa = dom.notesCardsList.querySelector(
+      `[data-note-id="${CSS.escape(note.id)}"] .note-card-textarea`
+    );
+    if (matchingTa && document.activeElement !== matchingTa) {
+      matchingTa.value = note.content;
+      autoResizeTextarea(matchingTa, 110);
+    }
   }
-  const card = textareaEl.closest('[data-folder-note-card]');
-  const countSpan = card ? card.querySelector(`[data-folder-note-count="${CSS.escape(folderId)}"]`) : null;
-  if (countSpan) {
-    const wc = textareaEl.value.trim() ? textareaEl.value.trim().split(/\s+/).length : 0;
-    countSpan.textContent = `${wc} kata`;
+}
+
+export function toggleQuickNotePin(noteId) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note) return;
+  flushPendingNotesSave();
+  note.pinned = !note.pinned;
+  note.pinnedAt = note.pinned ? Date.now() : 0;
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+  hooks.showToast(note.pinned ? 'Catatan disematkan di urutan teratas.' : 'Sematan catatan dilepas.');
+}
+
+export function updateQuickNoteFolder(noteId, nextFolderId) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note || !state.folders.some((f) => f.id === nextFolderId) || note.folderId === nextFolderId) return;
+  flushPendingNotesSave();
+  note.folderId = nextFolderId;
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  const targetFolder = getFolderById(nextFolderId);
+  saveState();
+  hooks.renderNotes();
+  hooks.showToast(`Catatan dipindahkan ke folder "${targetFolder.name}".`);
+}
+
+export function deleteQuickNote(noteId) {
+  const idx = state.quickNotes.findIndex((n) => n.id === noteId);
+  if (idx === -1) return;
+  flushPendingNotesSave();
+
+  const [removed] = state.quickNotes.splice(idx, 1);
+  const snapshot = {
+    ...removed,
+    checklist: Array.isArray(removed.checklist) ? removed.checklist.map((c) => ({ ...c })) : [],
+  };
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+
+  const undoId = pushUndoEntry(() => {
+    if (state.quickNotes.some((n) => n.id === snapshot.id)) return;
+    state.quickNotes.splice(Math.min(idx, state.quickNotes.length), 0, {
+      ...snapshot,
+      checklist: snapshot.checklist.map((c) => ({ ...c })),
+    });
+    syncLegacyNotesFromQuickNotes(state);
+    saveState();
+    hooks.renderNotes();
+  });
+
+  hooks.showToast('Catatan dihapus.', {
+    type: 'info',
+    actionLabel: 'Batalkan',
+    onAction: () => runUndoEntry(undoId),
+  });
+}
+
+export function addNoteChecklistItem(noteId, text) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  const cleaned = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+  if (!note || !cleaned) return null;
+  if (!Array.isArray(note.checklist)) note.checklist = [];
+  if (note.checklist.length >= MAX_NOTE_CHECKLIST_ITEMS) {
+    hooks.showToast(`Maksimal ${MAX_NOTE_CHECKLIST_ITEMS} item checklist per catatan.`, 'warning');
+    return null;
   }
+  const item = { id: generateId(), text: cleaned, done: false };
+  note.checklist.push(item);
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+  return item;
+}
+
+export function toggleNoteChecklistItem(noteId, checkId) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note || !Array.isArray(note.checklist)) return;
+  const item = note.checklist.find((c) => c.id === checkId);
+  if (!item) return;
+  item.done = !item.done;
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+}
+
+export function deleteNoteChecklistItem(noteId, checkId) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note || !Array.isArray(note.checklist)) return;
+  const idx = note.checklist.findIndex((c) => c.id === checkId);
+  if (idx === -1) return;
+  note.checklist.splice(idx, 1);
+  note.updatedAt = Date.now();
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderNotes();
+}
+
+export function convertNoteToTask(noteId) {
+  const note = state.quickNotes.find((n) => n.id === noteId);
+  if (!note) return null;
+  flushPendingNotesSave();
+
+  const lines = (note.content || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const checklist = Array.isArray(note.checklist) ? note.checklist : [];
+
+  let taskTitle = (note.title || '').trim();
+  let taskNotes = (note.content || '').trim();
+
+  if (!taskTitle) {
+    if (lines.length > 0) {
+      taskTitle = lines[0].replace(/^[-*]\s+/, '').trim();
+      taskNotes = lines.slice(1).join('\n').trim();
+    } else if (checklist.length > 0) {
+      const pending = checklist.find((c) => !c.done) || checklist[0];
+      taskTitle = pending.text;
+    }
+  }
+
+  taskTitle = taskTitle.slice(0, 180);
+  if (!taskTitle) {
+    hooks.showToast('Catatan masih kosong. Tulis isi atau checklist terlebih dahulu.', 'warning');
+    return null;
+  }
+
+  const subtasks = checklist.map((c) => ({
+    id: generateId(),
+    text: c.text,
+    done: Boolean(c.done),
+  }));
+
+  const targetFolderId =
+    state.activeFolderId !== 'all' && state.folders.some((f) => f.id === state.activeFolderId)
+      ? state.activeFolderId
+      : note.folderId || DEFAULT_FOLDER_ID;
+  const targetFolder = getFolderById(targetFolderId);
+
+  const created = addTask({
+    text: taskTitle,
+    category: getDefaultCategoryName(),
+    status: 'todo',
+    folderId: targetFolder.id,
+    notes: taskNotes,
+    subtasks,
+  });
+
+  if (created) {
+    hooks.showToast(`Catatan diubah menjadi tugas di "${targetFolder.name}".`, {
+      type: 'success',
+      actionLabel: 'Buka',
+      onAction: () => {
+        state.activePage = 'tasks';
+        saveStateSilent();
+        hooks.renderAll();
+        hooks.openPeekDrawer(created.id);
+      },
+    });
+  }
+  return created;
 }
 
 // =========================================
@@ -295,7 +541,7 @@ export function createFolder({ name, icon, color }) {
   };
 
   state.folders.push(newFolder);
-  state.folderNotes[newFolder.id] = { content: '', updatedAt: Date.now() };
+  syncLegacyNotesFromQuickNotes(state);
   ui.folderUiState.creating = false;
   ui.folderUiState.editingId = null;
   ui.folderUiState.deletingId = null;
@@ -340,10 +586,7 @@ export function deleteFolder(folderId) {
   flushPendingNotesSave();
   const removedFolder = { ...state.folders[idx] };
   const movedTaskIds = state.tasks.filter((t) => t.folderId === folderId).map((t) => t.id);
-  const prevFolderNote = state.folderNotes[folderId] ? { ...state.folderNotes[folderId] } : null;
-  const prevUmumNote = state.folderNotes[DEFAULT_FOLDER_ID]
-    ? { ...state.folderNotes[DEFAULT_FOLDER_ID] }
-    : { content: '', updatedAt: Date.now() };
+  const movedNoteIds = state.quickNotes.filter((n) => n.folderId === folderId).map((n) => n.id);
   const prevActiveFolderId = state.activeFolderId;
 
   state.folders.splice(idx, 1);
@@ -352,20 +595,12 @@ export function deleteFolder(folderId) {
       t.folderId = DEFAULT_FOLDER_ID;
     }
   });
-
-  if (prevFolderNote && prevFolderNote.content.trim()) {
-    const existing = prevUmumNote.content.trim();
-    const merged = existing
-      ? `${prevUmumNote.content.trimEnd()}\n\n[${removedFolder.name}]\n${prevFolderNote.content}`
-      : prevFolderNote.content;
-    state.folderNotes[DEFAULT_FOLDER_ID] = {
-      content: merged,
-      updatedAt: Date.now(),
-    };
-    state.notes = merged;
-    state.notesUpdatedAt = state.folderNotes[DEFAULT_FOLDER_ID].updatedAt;
-  }
-  delete state.folderNotes[folderId];
+  state.quickNotes.forEach((n) => {
+    if (n.folderId === folderId) {
+      n.folderId = DEFAULT_FOLDER_ID;
+    }
+  });
+  syncLegacyNotesFromQuickNotes(state);
 
   if (state.activeFolderId === folderId) {
     state.activeFolderId = 'all';
@@ -390,12 +625,12 @@ export function deleteFolder(folderId) {
         t.folderId = removedFolder.id;
       }
     });
-    if (prevFolderNote) {
-      state.folderNotes[removedFolder.id] = { ...prevFolderNote };
-    }
-    state.folderNotes[DEFAULT_FOLDER_ID] = { ...prevUmumNote };
-    state.notes = prevUmumNote.content;
-    state.notesUpdatedAt = prevUmumNote.updatedAt;
+    state.quickNotes.forEach((n) => {
+      if (movedNoteIds.includes(n.id)) {
+        n.folderId = removedFolder.id;
+      }
+    });
+    syncLegacyNotesFromQuickNotes(state);
     if (prevActiveFolderId === removedFolder.id) {
       state.activeFolderId = removedFolder.id;
     }

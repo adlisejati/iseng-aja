@@ -30,6 +30,7 @@ import {
   stageBackupImportFile,
   toggleTaskDone,
   updateTaskStatus,
+  updateTaskDueDate,
   toggleTaskPin,
   deleteTask,
   clearCompletedArchive,
@@ -40,17 +41,30 @@ import {
   deleteSubtask,
   setPage,
   setView,
+  clearStarterData,
+  dismissStarterBanner,
 } from './state.js';
 import {
   flushPendingNotesSave,
-  handleNotesInput,
-  handleFolderNoteCardInput,
+  getActiveInlineNotesFolderId,
+  ensurePrimaryNoteForFolder,
+  getPrimaryNoteForFolder,
+  createQuickNote,
+  commitQuickNoteChange,
+  handleInlineNotesInput,
+  toggleQuickNotePin,
+  deleteQuickNote,
+  addNoteChecklistItem,
+  toggleNoteChecklistItem,
+  deleteNoteChecklistItem,
+  convertNoteToTask,
   resetDatabaseFilters,
   setActiveFolder,
 } from './folders.js';
 import {
   focusTimer,
   unlockFocusAudio,
+  toggleFocusNotification,
   startFocusTimer,
   pauseFocusTimer,
   resetFocusTimer,
@@ -77,8 +91,11 @@ import {
   renderCalendarView,
   openCalendarInlineCreator,
   renderSidebarFolders,
+  renderNotes,
   renderProfile,
+  renderProfileCategories,
   renderProfileAppearance,
+  openNoteChecklistInlineCreator,
   openInlineCreator,
   startInlineTaskEdit,
   renderQuickAddChips,
@@ -135,6 +152,9 @@ function handleTaskContainerClick(event) {
   } else if (action === 'open-folder-popover') {
     event.stopPropagation();
     openPopover({ type: 'task-folder', triggerEl: actionEl, taskId });
+  } else if (action === 'open-recurrence-popover') {
+    event.stopPropagation();
+    openPopover({ type: 'task-recurrence', triggerEl: actionEl, taskId });
   } else if (action === 'open-status-popover') {
     event.stopPropagation();
     openPopover({ type: 'status', triggerEl: actionEl, taskId });
@@ -165,7 +185,9 @@ function bindQuickAddEvents() {
 
   dom.quickAddBar.addEventListener('focusout', () => {
     window.requestAnimationFrame(() => {
-      const keepForPopover = ui.activePopover && ui.activePopover.type === 'quick-folder';
+      const keepForPopover =
+        ui.activePopover &&
+        (ui.activePopover.type === 'quick-folder' || ui.activePopover.type === 'quick-recurrence');
       if (!keepForPopover && !dom.quickAddBar.contains(document.activeElement) && !dom.quickAddInput.value.trim()) {
         collapseQuickAddBar();
       }
@@ -182,6 +204,7 @@ function bindQuickAddEvents() {
       dom.quickAddInput.value = '';
       ui.quickAddDraft.duePreset = null;
       ui.quickAddDraft.isPriority = false;
+      ui.quickAddDraft.recurrence = 'none';
       ui.quickAddDraft.categoryTouched = false;
       ui.quickAddDraft.folderTouched = false;
       collapseQuickAddBar();
@@ -193,6 +216,13 @@ function bindQuickAddEvents() {
   dom.quickAddSubmitBtn.addEventListener('click', submitQuickAddBar);
 
   dom.quickAddChips.addEventListener('click', (e) => {
+    const recBtn = e.target.closest('[data-quick-recurrence-trigger]');
+    if (recBtn) {
+      e.stopPropagation();
+      openPopover({ type: 'quick-recurrence', triggerEl: recBtn });
+      return;
+    }
+
     const folderBtn = e.target.closest('[data-quick-folder-trigger]');
     if (folderBtn) {
       e.stopPropagation();
@@ -506,8 +536,54 @@ function bindProfileEvents() {
     dom.importFileInput.value = '';
     if (file) stageBackupImportFile(file);
   });
-  dom.importConfirmApplyBtn.addEventListener('click', applyPendingBackupImport);
+  if (dom.importConfirmMergeBtn) {
+    dom.importConfirmMergeBtn.addEventListener('click', () => applyPendingBackupImport('merge'));
+  }
+  if (dom.importConfirmReplaceBtn) {
+    dom.importConfirmReplaceBtn.addEventListener('click', () => applyPendingBackupImport('replace'));
+  }
   dom.importConfirmCancelBtn.addEventListener('click', () => cancelPendingBackupImport(true));
+
+  if (dom.backupReminderBanner) {
+    dom.backupReminderBanner.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="quick-export-backup"]')) {
+        exportBackup(() => {
+          flushPendingNotesSave();
+          flushPeekNotes();
+        });
+      }
+    });
+  }
+
+  if (dom.profileCategoriesList) {
+    dom.profileCategoriesList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cat-action]');
+      if (!btn || btn.disabled) return;
+      const action = btn.dataset.catAction;
+      const catId = btn.dataset.catId;
+      if (action === 'edit' && catId) {
+        ui.categoryUiState.creating = false;
+        ui.categoryUiState.deletingId = null;
+        ui.categoryUiState.editingId = catId;
+        renderProfileCategories();
+      } else if (action === 'delete' && catId) {
+        ui.categoryUiState.creating = false;
+        ui.categoryUiState.editingId = null;
+        ui.categoryUiState.deletingId = catId;
+        renderProfileCategories();
+      }
+    });
+  }
+
+  if (dom.profileCategoryAddSlot) {
+    dom.profileCategoryAddSlot.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-cat-action="open-create"]')) return;
+      ui.categoryUiState.editingId = null;
+      ui.categoryUiState.deletingId = null;
+      ui.categoryUiState.creating = true;
+      renderProfileCategories();
+    });
+  }
 }
 
 function bindPeekEvents() {
@@ -589,6 +665,14 @@ function bindPeekEvents() {
     e.stopPropagation();
     openPopover({ type: 'datepicker', triggerEl: dom.peekDateBtn, taskId: ui.activePeekTaskId });
   });
+
+  if (dom.peekRecurrenceBtn) {
+    dom.peekRecurrenceBtn.addEventListener('click', (e) => {
+      if (!ui.activePeekTaskId) return;
+      e.stopPropagation();
+      openPopover({ type: 'task-recurrence', triggerEl: dom.peekRecurrenceBtn, taskId: ui.activePeekTaskId });
+    });
+  }
 
   dom.peekPriorityToggle.addEventListener('click', () => {
     if (!ui.activePeekTaskId) return;
@@ -950,9 +1034,62 @@ function bindEvents() {
 
   dom.clearArchiveBtn.addEventListener('click', clearCompletedArchive);
 
-  dom.inlineNotesEditor.addEventListener('input', () => handleNotesInput(dom.inlineNotesEditor));
-  dom.fullNotesEditor.addEventListener('input', () => handleNotesInput(dom.fullNotesEditor));
+  if (dom.starterCleanBtn) {
+    dom.starterCleanBtn.addEventListener('click', clearStarterData);
+  }
+  if (dom.starterDismissBtn) {
+    dom.starterDismissBtn.addEventListener('click', dismissStarterBanner);
+  }
+
+  if (dom.inlineNotesEditor) {
+    dom.inlineNotesEditor.addEventListener('input', () => handleInlineNotesInput(dom.inlineNotesEditor));
+  }
   dom.openFullNotesBtn.addEventListener('click', () => setPage('notes'));
+
+  if (dom.inlineNotePinBtn) {
+    dom.inlineNotePinBtn.addEventListener('click', () => {
+      const note = ensurePrimaryNoteForFolder(getActiveInlineNotesFolderId());
+      toggleQuickNotePin(note.id);
+    });
+  }
+
+  if (dom.inlineNoteConvertBtn) {
+    dom.inlineNoteConvertBtn.addEventListener('click', () => {
+      const primary = getPrimaryNoteForFolder(getActiveInlineNotesFolderId());
+      if (!primary) {
+        showToast('Catatan masih kosong. Tulis isi atau checklist terlebih dahulu.', 'warning');
+        return;
+      }
+      convertNoteToTask(primary.id);
+    });
+  }
+
+  if (dom.inlineNoteChecklist) {
+    dom.inlineNoteChecklist.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-note-action]');
+      const row = e.target.closest('[data-check-id]');
+      if (!actionEl || !row) return;
+      const noteId = row.dataset.noteId;
+      const checkId = row.dataset.checkId;
+      if (actionEl.dataset.noteAction === 'toggle-check') {
+        toggleNoteChecklistItem(noteId, checkId);
+      } else if (actionEl.dataset.noteAction === 'delete-check') {
+        deleteNoteChecklistItem(noteId, checkId);
+      }
+    });
+  }
+
+  if (dom.inlineNoteCheckAddSlot) {
+    dom.inlineNoteCheckAddSlot.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-note-action="open-check-input"]');
+      if (!btn) return;
+      openNoteChecklistInlineCreator(
+        dom.inlineNoteCheckAddSlot,
+        () => ensurePrimaryNoteForFolder(getActiveInlineNotesFolderId()).id,
+        addNoteChecklistItem
+      );
+    });
+  }
 
   if (dom.inlineNotesFolderPill) {
     dom.inlineNotesFolderPill.addEventListener('click', (e) => {
@@ -961,28 +1098,72 @@ function bindEvents() {
     });
   }
 
-  if (dom.allFoldersNotesList) {
-    dom.allFoldersNotesList.addEventListener('input', (e) => {
-      const ta = e.target.closest('textarea[data-folder-note-editor]');
-      if (!ta) return;
-      handleFolderNoteCardInput(ta.dataset.folderNoteEditor, ta);
+  if (dom.notesAddBtn) {
+    dom.notesAddBtn.addEventListener('click', () => {
+      const created = createQuickNote();
+      if (created && dom.notesCardsList) {
+        window.requestAnimationFrame(() => {
+          const titleInput = dom.notesCardsList.querySelector(
+            `[data-note-id="${CSS.escape(created.id)}"] .note-card-title-input`
+          );
+          if (titleInput) titleInput.focus();
+        });
+      }
+    });
+  }
+
+  if (dom.notesCardsList) {
+    dom.notesCardsList.addEventListener('input', (e) => {
+      const card = e.target.closest('[data-note-id]');
+      if (!card) return;
+      const noteId = card.dataset.noteId;
+      if (e.target.classList.contains('note-card-title-input')) {
+        commitQuickNoteChange(noteId, { title: e.target.value });
+      } else if (e.target.classList.contains('note-card-textarea')) {
+        commitQuickNoteChange(noteId, { content: e.target.value }, e.target);
+        autoResizeTextarea(e.target, 110);
+      }
     });
 
-    dom.allFoldersNotesList.addEventListener('click', (e) => {
-      const openBtn = e.target.closest('[data-open-folder-id]');
-      if (openBtn) {
-        setActiveFolder(openBtn.dataset.openFolderId, flushPeekNotes);
+    dom.notesCardsList.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-note-action]');
+      if (!actionEl) return;
+      const action = actionEl.dataset.noteAction;
+      if (action === 'create-first-note') {
+        const created = createQuickNote();
+        if (created) {
+          window.requestAnimationFrame(() => {
+            const ta = dom.notesCardsList.querySelector(
+              `[data-note-id="${CSS.escape(created.id)}"] .note-card-textarea`
+            );
+            if (ta) ta.focus();
+          });
+        }
         return;
       }
-      const startBtn = e.target.closest('[data-start-folder-note]');
-      if (startBtn) {
-        const fid = startBtn.dataset.startFolderNote;
-        setActiveFolder(fid, flushPeekNotes);
-        window.requestAnimationFrame(() => {
-          if (!dom.fullNotesEditor.hidden) {
-            dom.fullNotesEditor.focus();
-          }
-        });
+
+      const card = actionEl.closest('[data-note-id]');
+      const noteId = card ? card.dataset.noteId : actionEl.dataset.noteId;
+      if (!noteId) return;
+
+      if (action === 'toggle-pin') {
+        toggleQuickNotePin(noteId);
+      } else if (action === 'convert-to-task') {
+        convertNoteToTask(noteId);
+      } else if (action === 'delete-note') {
+        deleteQuickNote(noteId);
+      } else if (action === 'change-folder') {
+        e.stopPropagation();
+        openPopover({ type: 'note-folder', triggerEl: actionEl, noteId });
+      } else if (action === 'toggle-check') {
+        const row = actionEl.closest('[data-check-id]');
+        if (row) toggleNoteChecklistItem(noteId, row.dataset.checkId);
+      } else if (action === 'delete-check') {
+        const row = actionEl.closest('[data-check-id]');
+        if (row) deleteNoteChecklistItem(noteId, row.dataset.checkId);
+      } else if (action === 'open-check-input') {
+        const slot = actionEl.closest('.note-check-add-slot');
+        if (slot) openNoteChecklistInlineCreator(slot, noteId, addNoteChecklistItem);
       }
     });
   }
@@ -1084,6 +1265,12 @@ function bindEvents() {
     }
   });
 
+  if (dom.focusNotifyBtn) {
+    dom.focusNotifyBtn.addEventListener('click', () => {
+      toggleFocusNotification();
+    });
+  }
+
   dom.focusTaskPickerBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     openPopover({ type: 'focus-task', triggerEl: dom.focusTaskPickerBtn });
@@ -1093,8 +1280,10 @@ function bindEvents() {
     const completeBtn = e.target.closest('[data-focus-complete-task]');
     if (completeBtn) {
       const id = completeBtn.dataset.focusCompleteTask;
-      updateTaskStatus(id, 'done');
-      showToast('Tugas ditandai selesai.');
+      const result = updateTaskStatus(id, 'done');
+      if (result !== 'recurring-completed') {
+        showToast('Tugas ditandai selesai.');
+      }
       return;
     }
 
@@ -1180,6 +1369,14 @@ function bindEvents() {
         ui.folderUiState.editingId = null;
         ui.folderUiState.deletingId = null;
         renderSidebarFolders();
+        return;
+      }
+      if (ui.categoryUiState.creating || ui.categoryUiState.editingId || ui.categoryUiState.deletingId) {
+        e.preventDefault();
+        ui.categoryUiState.creating = false;
+        ui.categoryUiState.editingId = null;
+        ui.categoryUiState.deletingId = null;
+        renderProfileCategories();
         return;
       }
       if (dom.appShell.classList.contains('is-mobile-sidebar-open')) {
@@ -1275,7 +1472,9 @@ function init() {
     renderAll,
     renderDatabase,
     renderDashboardStats,
+    renderNotes,
     renderProfile,
+    renderProfileCategories,
     renderProfileAppearance,
     renderShellPreferences,
     applyCoverAndBackgroundPreferences,

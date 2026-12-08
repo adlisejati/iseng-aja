@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const STORAGE_KEY = 'daily_workspace_notion_v2';
 export const MAX_PRIORITIES = 3;
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -33,7 +33,35 @@ export const BG_OVERLAY_MIN = 55;
 export const BG_OVERLAY_MAX = 95;
 export const BG_OVERLAY_DEFAULT = 82;
 
-export const CATEGORIES = ['Kuliah', 'Coding', 'Harian'];
+export const RECURRENCE_OPTIONS = [
+  { key: 'none', label: 'Sekali' },
+  { key: 'daily', label: 'Harian' },
+  { key: 'weekly', label: 'Mingguan' },
+  { key: 'monthly', label: 'Bulanan' },
+];
+
+export const CATEGORY_COLORS = [
+  { key: 'ocean', label: 'Biru', varName: '--cat-color-ocean' },
+  { key: 'sage', label: 'Hijau', varName: '--cat-color-sage' },
+  { key: 'amber', label: 'Amber', varName: '--cat-color-amber' },
+  { key: 'terracotta', label: 'Terakota', varName: '--cat-color-terracotta' },
+  { key: 'violet', label: 'Ungu', varName: '--cat-color-violet' },
+  { key: 'slate', label: 'Slate', varName: '--cat-color-slate' },
+];
+
+export const MAX_CATEGORIES = 30;
+export const DEFAULT_CATEGORIES = [
+  { id: 'cat-kuliah', name: 'Kuliah', color: 'ocean' },
+  { id: 'cat-coding', name: 'Coding', color: 'sage' },
+  { id: 'cat-harian', name: 'Harian', color: 'amber' },
+];
+export const CATEGORIES = DEFAULT_CATEGORIES.map((c) => c.name);
+
+export const MAX_QUICK_NOTES = 200;
+export const MAX_NOTE_CHECKLIST_ITEMS = 60;
+export const BACKUP_REMINDER_DAYS = 7;
+export const STARTER_TASK_IDS = ['starter-1', 'starter-2', 'starter-3'];
+export const STARTER_NOTE_ID = 'starter-note-1';
 
 export const STATUSES = [
   { key: 'todo', label: 'To Do' },

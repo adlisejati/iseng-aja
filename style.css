@@ -49,9 +49,15 @@
   --success: #2D9D78;
 
   /* Pill hues (text); backgrounds are derived tints */
-  --cat-kuliah-text: #6FB0F0;
-  --cat-coding-text: #5FC49B;
-  --cat-harian-text: #E3AE62;
+  --cat-color-ocean: #6FB0F0;
+  --cat-color-sage: #5FC49B;
+  --cat-color-amber: #E3AE62;
+  --cat-color-terracotta: #E2807A;
+  --cat-color-violet: #A58FEA;
+  --cat-color-slate: #9BA3B4;
+  --cat-kuliah-text: var(--cat-color-ocean);
+  --cat-coding-text: var(--cat-color-sage);
+  --cat-harian-text: var(--cat-color-amber);
   --status-todo-text: #B9B8B5;
   --status-progress-text: #6FB0F0;
   --status-done-text: #5FC49B;
@@ -74,10 +80,16 @@
   --danger-hover: var(--danger-text);
   --danger-soft: var(--danger-bg);
 
-  --cat-kuliah-bg: color-mix(in srgb, var(--cat-kuliah-text) 16%, transparent);
-  --cat-coding-bg: color-mix(in srgb, var(--cat-coding-text) 16%, transparent);
-  --cat-harian-bg: color-mix(in srgb, var(--cat-harian-text) 16%, transparent);
-  --cat-harian-border: color-mix(in srgb, var(--cat-harian-text) 32%, transparent);
+  --cat-bg-ocean: color-mix(in srgb, var(--cat-color-ocean) 16%, transparent);
+  --cat-bg-sage: color-mix(in srgb, var(--cat-color-sage) 16%, transparent);
+  --cat-bg-amber: color-mix(in srgb, var(--cat-color-amber) 16%, transparent);
+  --cat-bg-terracotta: color-mix(in srgb, var(--cat-color-terracotta) 16%, transparent);
+  --cat-bg-violet: color-mix(in srgb, var(--cat-color-violet) 16%, transparent);
+  --cat-bg-slate: color-mix(in srgb, var(--cat-color-slate) 16%, transparent);
+  --cat-kuliah-bg: var(--cat-bg-ocean);
+  --cat-coding-bg: var(--cat-bg-sage);
+  --cat-harian-bg: var(--cat-bg-amber);
+  --cat-harian-border: color-mix(in srgb, var(--cat-color-amber) 32%, transparent);
 
   --status-todo-bg: color-mix(in srgb, var(--text-muted) 16%, transparent);
   --status-todo-dot: var(--text-muted);
@@ -157,9 +169,12 @@
   --scrollbar-thumb: rgba(200, 215, 255, 0.16);
   --scrollbar-thumb-hover: rgba(200, 215, 255, 0.30);
 
-  --cat-kuliah-text: #78B4F2;
-  --cat-coding-text: #62C9A0;
-  --cat-harian-text: #E6B266;
+  --cat-color-ocean: #78B4F2;
+  --cat-color-sage: #62C9A0;
+  --cat-color-amber: #E6B266;
+  --cat-color-terracotta: #E4857F;
+  --cat-color-violet: #AB94ED;
+  --cat-color-slate: #98A3B8;
   --status-todo-text: #B3BAC7;
   --status-progress-text: #78B4F2;
   --status-done-text: #62C9A0;
@@ -219,9 +234,12 @@
   --scrollbar-thumb: rgba(55, 53, 47, 0.18);
   --scrollbar-thumb-hover: rgba(55, 53, 47, 0.34);
 
-  --cat-kuliah-text: #2B6CB0;
-  --cat-coding-text: #1E7D5A;
-  --cat-harian-text: #A2621A;
+  --cat-color-ocean: #2B6CB0;
+  --cat-color-sage: #1E7D5A;
+  --cat-color-amber: #A2621A;
+  --cat-color-terracotta: #B44844;
+  --cat-color-violet: #6D54C4;
+  --cat-color-slate: #5F6673;
   --status-todo-text: #65635E;
   --status-progress-text: #2B6CB0;
   --status-done-text: #1E7D5A;
@@ -1454,21 +1472,24 @@ button.category-pill:hover {
   background-color: var(--status-done-dot);
 }
 
-/* Category Pill Variants */
-.category-pill--kuliah {
-  background-color: var(--cat-kuliah-bg);
-  color: var(--cat-kuliah-text);
-}
+/* Category Pill Variants (6 Matte Colors) */
+.category-pill--color-ocean { background-color: var(--cat-bg-ocean); color: var(--cat-color-ocean); }
+.category-pill--color-ocean .status-dot { background-color: var(--cat-color-ocean); }
 
-.category-pill--coding {
-  background-color: var(--cat-coding-bg);
-  color: var(--cat-coding-text);
-}
+.category-pill--color-sage { background-color: var(--cat-bg-sage); color: var(--cat-color-sage); }
+.category-pill--color-sage .status-dot { background-color: var(--cat-color-sage); }
 
-.category-pill--harian {
-  background-color: var(--cat-harian-bg);
-  color: var(--cat-harian-text);
-}
+.category-pill--color-amber { background-color: var(--cat-bg-amber); color: var(--cat-color-amber); }
+.category-pill--color-amber .status-dot { background-color: var(--cat-color-amber); }
+
+.category-pill--color-terracotta { background-color: var(--cat-bg-terracotta); color: var(--cat-color-terracotta); }
+.category-pill--color-terracotta .status-dot { background-color: var(--cat-color-terracotta); }
+
+.category-pill--color-violet { background-color: var(--cat-bg-violet); color: var(--cat-color-violet); }
+.category-pill--color-violet .status-dot { background-color: var(--cat-color-violet); }
+
+.category-pill--color-slate { background-color: var(--cat-bg-slate); color: var(--cat-color-slate); }
+.category-pill--color-slate .status-dot { background-color: var(--cat-color-slate); }
 
 /* Day Status Pill Variants */
 .day-status-pill--fokus {
@@ -2450,17 +2471,12 @@ button.category-pill:hover {
   margin-top: 5px;
 }
 
-.cal-cat-dot--kuliah {
-  background-color: var(--cat-kuliah-text);
-}
-
-.cal-cat-dot--coding {
-  background-color: var(--cat-coding-text);
-}
-
-.cal-cat-dot--harian {
-  background-color: var(--cat-harian-text);
-}
+.cal-cat-dot--color-ocean { background-color: var(--cat-color-ocean); }
+.cal-cat-dot--color-sage { background-color: var(--cat-color-sage); }
+.cal-cat-dot--color-amber { background-color: var(--cat-color-amber); }
+.cal-cat-dot--color-terracotta { background-color: var(--cat-color-terracotta); }
+.cal-cat-dot--color-violet { background-color: var(--cat-color-violet); }
+.cal-cat-dot--color-slate { background-color: var(--cat-color-slate); }
 
 .cal-inline-create {
   padding: 2px;
@@ -2574,7 +2590,7 @@ button.category-pill:hover {
     width: 100%;
   }
 
-  .topbar-btn span,
+  .topbar-btn > span:not(.focus-sound-icon),
   .breadcrumb-root,
   .breadcrumb-sep {
     display: none;
@@ -2859,17 +2875,12 @@ button.workspace-brand:hover {
   transition: width 200ms ease;
 }
 
-.cat-bar-fill--kuliah {
-  background-color: var(--cat-kuliah-text);
-}
-
-.cat-bar-fill--coding {
-  background-color: var(--cat-coding-text);
-}
-
-.cat-bar-fill--harian {
-  background-color: var(--cat-harian-text);
-}
+.cat-bar-fill--color-ocean { background-color: var(--cat-color-ocean); }
+.cat-bar-fill--color-sage { background-color: var(--cat-color-sage); }
+.cat-bar-fill--color-amber { background-color: var(--cat-color-amber); }
+.cat-bar-fill--color-terracotta { background-color: var(--cat-color-terracotta); }
+.cat-bar-fill--color-violet { background-color: var(--cat-color-violet); }
+.cat-bar-fill--color-slate { background-color: var(--cat-color-slate); }
 
 .cat-bar-count {
   text-align: right;
@@ -3527,8 +3538,8 @@ button.workspace-brand:hover {
 
 @media (max-width: 768px) {
   .peek-drawer {
-    width: 100vw;
-    max-width: 100vw;
+    width: 100%;
+    max-width: 100%;
     height: 100vh;
     height: 100dvh;
     border-left: none;
@@ -3553,9 +3564,9 @@ button.workspace-brand:hover {
 .import-confirm-box {
   margin-top: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--danger-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background-color: var(--danger-bg);
+  background-color: var(--bg-surface);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -3565,7 +3576,7 @@ button.workspace-brand:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--danger-text);
+  color: var(--text-primary);
   font-size: 13px;
 }
 
@@ -4276,35 +4287,47 @@ button.workspace-brand:hover {
   color: var(--text-primary);
 }
 
-.quick-chip--cat-kuliah.is-active {
-  background-color: var(--cat-kuliah-bg);
-  border-color: color-mix(in srgb, var(--cat-kuliah-text) 40%, transparent);
-  color: var(--cat-kuliah-text);
+.quick-chip--cat-color-ocean.is-active {
+  background-color: var(--cat-bg-ocean);
+  border-color: color-mix(in srgb, var(--cat-color-ocean) 40%, transparent);
+  color: var(--cat-color-ocean);
 }
+.quick-chip--cat-color-ocean .status-dot { background-color: var(--cat-color-ocean); }
 
-.quick-chip--cat-kuliah .status-dot {
-  background-color: var(--cat-kuliah-text);
+.quick-chip--cat-color-sage.is-active {
+  background-color: var(--cat-bg-sage);
+  border-color: color-mix(in srgb, var(--cat-color-sage) 40%, transparent);
+  color: var(--cat-color-sage);
 }
+.quick-chip--cat-color-sage .status-dot { background-color: var(--cat-color-sage); }
 
-.quick-chip--cat-coding.is-active {
-  background-color: var(--cat-coding-bg);
-  border-color: color-mix(in srgb, var(--cat-coding-text) 40%, transparent);
-  color: var(--cat-coding-text);
+.quick-chip--cat-color-amber.is-active {
+  background-color: var(--cat-bg-amber);
+  border-color: color-mix(in srgb, var(--cat-color-amber) 40%, transparent);
+  color: var(--cat-color-amber);
 }
+.quick-chip--cat-color-amber .status-dot { background-color: var(--cat-color-amber); }
 
-.quick-chip--cat-coding .status-dot {
-  background-color: var(--cat-coding-text);
+.quick-chip--cat-color-terracotta.is-active {
+  background-color: var(--cat-bg-terracotta);
+  border-color: color-mix(in srgb, var(--cat-color-terracotta) 40%, transparent);
+  color: var(--cat-color-terracotta);
 }
+.quick-chip--cat-color-terracotta .status-dot { background-color: var(--cat-color-terracotta); }
 
-.quick-chip--cat-harian.is-active {
-  background-color: var(--cat-harian-bg);
-  border-color: color-mix(in srgb, var(--cat-harian-text) 40%, transparent);
-  color: var(--cat-harian-text);
+.quick-chip--cat-color-violet.is-active {
+  background-color: var(--cat-bg-violet);
+  border-color: color-mix(in srgb, var(--cat-color-violet) 40%, transparent);
+  color: var(--cat-color-violet);
 }
+.quick-chip--cat-color-violet .status-dot { background-color: var(--cat-color-violet); }
 
-.quick-chip--cat-harian .status-dot {
-  background-color: var(--cat-harian-text);
+.quick-chip--cat-color-slate.is-active {
+  background-color: var(--cat-bg-slate);
+  border-color: color-mix(in srgb, var(--cat-color-slate) 40%, transparent);
+  color: var(--cat-color-slate);
 }
+.quick-chip--cat-color-slate .status-dot { background-color: var(--cat-color-slate); }
 
 .archived-pill {
   display: inline-flex;
@@ -4700,8 +4723,12 @@ button.workspace-brand:hover {
     display: none;
   }
 
-  .focus-topbar .topbar-btn span {
+  .focus-topbar .topbar-btn > span:not(.focus-sound-icon) {
     display: none;
+  }
+
+  .focus-topbar .topbar-btn > .focus-sound-icon {
+    display: inline-flex;
   }
 }
 
@@ -5512,5 +5539,430 @@ button.workspace-brand:hover {
 
   .media-slider-wrap {
     max-width: 100%;
+  }
+}
+
+/* =========================================
+   Onboarding Banner, Recurring, Upgraded Notes, Categories & Backup Reminder
+   ========================================= */
+.starter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 8px 12px;
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.starter-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.starter-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.starter-clean-btn {
+  height: 26px;
+  font-size: 12px;
+}
+
+.recurrence-badge,
+.recurrence-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.recurrence-badge:hover,
+.recurrence-pill-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.recurrence-pill-btn.is-recurring {
+  background-color: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+}
+
+.inline-notes-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
+.notes-toolbar-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.notes-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.note-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.note-card.is-pinned {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border-color));
+  background-color: color-mix(in srgb, var(--accent) 4%, var(--bg-surface));
+}
+
+.note-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.note-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.note-card-folder-btn {
+  flex-shrink: 0;
+}
+
+.note-card-title-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.note-card-title-input:hover,
+.note-card-title-input:focus {
+  border-color: var(--border-color);
+  background-color: var(--bg-main);
+}
+
+.note-card-title-input::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.note-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.note-card-wc {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.note-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.note-action-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.note-action-btn.is-pinned {
+  background-color: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+.note-card-textarea {
+  min-height: 110px;
+  padding: var(--space-1) 0;
+}
+
+.note-checklist-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-color);
+}
+
+.note-checklist-section--inline {
+  margin-top: var(--space-2);
+}
+
+.note-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.note-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--transition-fast);
+}
+
+.note-check-row:hover {
+  background-color: var(--tint-hover);
+}
+
+.note-check-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-body);
+  word-break: break-word;
+}
+
+.note-check-row.is-completed .note-check-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.note-check-del-btn {
+  opacity: 0;
+}
+
+.note-check-row:hover .note-check-del-btn,
+.note-check-row:focus-within .note-check-del-btn {
+  opacity: 1;
+}
+
+.note-check-add-btn {
+  font-size: 12px;
+  height: 26px;
+}
+
+.profile-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+.profile-cat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+}
+
+.profile-cat-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.profile-cat-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.profile-cat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.profile-cat-actions .btn-outline {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.profile-cat-actions .btn-outline:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.profile-cat-add-slot {
+  margin-top: var(--space-2);
+}
+
+.cat-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+}
+
+.popover-cat-footer {
+  display: flex;
+  flex-direction: column;
+}
+
+.popover-cat-inline-form {
+  margin: 4px;
+  border: none;
+  padding: 6px;
+  background-color: transparent;
+}
+
+.cat-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.cat-color-dot--ocean { background-color: var(--cat-color-ocean); }
+.cat-color-dot--sage { background-color: var(--cat-color-sage); }
+.cat-color-dot--amber { background-color: var(--cat-color-amber); }
+.cat-color-dot--terracotta { background-color: var(--cat-color-terracotta); }
+.cat-color-dot--violet { background-color: var(--cat-color-violet); }
+.cat-color-dot--slate { background-color: var(--cat-color-slate); }
+
+.backup-reminder-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.backup-reminder-banner.is-warning {
+  border-color: color-mix(in srgb, var(--warning-text) 40%, var(--border-color));
+  background-color: color-mix(in srgb, var(--warning-text) 8%, var(--bg-surface));
+  color: var(--text-body);
+}
+
+.backup-reminder-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.backup-reminder-text .icon {
+  flex-shrink: 0;
+}
+
+.backup-reminder-banner.is-warning .backup-reminder-text .icon {
+  color: var(--warning-text);
+}
+
+.backup-reminder-btn {
+  flex-shrink: 0;
+  height: 24px;
+  font-size: 11.5px;
+}
+
+@media (hover: none) {
+  .note-check-del-btn {
+    opacity: 0.85;
+  }
+}
+
+@media (max-width: 640px) {
+  .starter-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .starter-banner-actions {
+    justify-content: flex-end;
+  }
+
+  .note-card {
+    padding: var(--space-3);
+  }
+
+  .note-card-title-input,
+  .note-check-inline-input,
+  .cat-inline-input {
+    font-size: 16px;
+  }
+
+  .backup-reminder-banner {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

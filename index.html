@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -265,6 +265,27 @@
               aria-label="Judul halaman Daily Tasks"
             >Daily Tasks</h1>
             <div id="tasks-active-folder-bar" class="active-folder-bar" hidden></div>
+          </div>
+
+          <!-- Clean Onboarding Banner (visible while starter example data exists) -->
+          <div id="starter-onboarding-banner" class="starter-banner" role="region" aria-label="Pengaturan data contoh" hidden>
+            <div class="starter-banner-left">
+              <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span>Workspace sedang menampilkan data contoh bawaan.</span>
+            </div>
+            <div class="starter-banner-actions">
+              <button type="button" id="starter-clean-btn" class="btn-outline starter-clean-btn">Mulai Bersih (Hapus Data Contoh)</button>
+              <button type="button" id="starter-dismiss-btn" class="icon-btn starter-dismiss-btn" title="Tutup banner" aria-label="Tutup banner data contoh">
+                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
           </div>
 
           <!-- Page Properties Block (2-column Notion properties) -->
@@ -631,20 +652,19 @@
 
                 <span class="quick-chip-sep" aria-hidden="true"></span>
 
-                <div class="quick-chip-group" role="group" aria-label="Kategori cepat">
-                  <button type="button" class="quick-chip quick-chip--cat-kuliah" data-quick-category="Kuliah" aria-pressed="false">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span>Kuliah</span>
-                  </button>
-                  <button type="button" class="quick-chip quick-chip--cat-coding" data-quick-category="Coding" aria-pressed="false">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span>Coding</span>
-                  </button>
-                  <button type="button" class="quick-chip quick-chip--cat-harian" data-quick-category="Harian" aria-pressed="false">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span>Harian</span>
-                  </button>
-                </div>
+                <div id="quick-category-group" class="quick-chip-group" role="group" aria-label="Kategori cepat"></div>
+
+                <span class="quick-chip-sep" aria-hidden="true"></span>
+
+                <button type="button" id="quick-recurrence-chip" class="quick-chip" data-quick-recurrence-trigger="true" aria-haspopup="menu" aria-pressed="false" title="Atur pengulangan tugas">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="17 1 21 5 17 9"></polyline>
+                    <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                    <polyline points="7 23 3 19 7 15"></polyline>
+                    <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                  </svg>
+                  <span id="quick-recurrence-label">Sekali</span>
+                </button>
 
                 <span class="quick-chip-sep" aria-hidden="true"></span>
 
@@ -836,21 +856,41 @@
                   <span>Umum</span>
                 </button>
               </div>
-              <button type="button" id="open-full-notes-btn" class="toolbar-ghost-btn">
-                <span>Buka halaman penuh</span>
-                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="7" y1="17" x2="17" y2="7"></line>
-                  <polyline points="7 7 17 7 17 17"></polyline>
-                </svg>
-              </button>
+              <div class="inline-notes-actions">
+                <button type="button" id="inline-note-pin-btn" class="note-action-btn" aria-pressed="false" title="Pin catatan ini di urutan atas">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="17" x2="12" y2="22"></line>
+                    <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+                  </svg>
+                  <span>Pin</span>
+                </button>
+                <button type="button" id="inline-note-convert-btn" class="note-action-btn" title="Ubah catatan &amp; checklist menjadi tugas baru">
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 11 12 14 22 4"></polyline>
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                  </svg>
+                  <span>Jadi Tugas</span>
+                </button>
+                <button type="button" id="open-full-notes-btn" class="toolbar-ghost-btn">
+                  <span>Buka halaman penuh</span>
+                  <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="7" y1="17" x2="17" y2="7"></line>
+                    <polyline points="7 7 17 7 17 17"></polyline>
+                  </svg>
+                </button>
+              </div>
             </div>
             <textarea
               id="inline-notes-editor"
               class="notion-doc-textarea notion-doc-textarea--compact"
               placeholder="Tulis catatan singkat, ide, atau poin rapat hari ini..."
               aria-label="Catatan kilat ringkas"
-              rows="5"
+              rows="4"
             ></textarea>
+            <div class="note-checklist-section note-checklist-section--inline">
+              <ul id="inline-note-checklist" class="note-checklist" aria-label="Checklist ringan catatan"></ul>
+              <div id="inline-note-check-add-slot" class="note-check-add-slot"></div>
+            </div>
           </section>
         </div>
 
@@ -909,14 +949,17 @@
 
           <hr class="notion-divider">
 
-          <textarea
-            id="full-notes-editor"
-            class="notion-doc-textarea notion-doc-textarea--full"
-            placeholder="Mulai menulis catatan, ringkasan kuliah, snippet, atau daftar ide..."
-            aria-label="Editor Catatan Kilat"
-            rows="16"
-          ></textarea>
-          <div id="all-folders-notes-list" class="all-folders-notes-list" hidden></div>
+          <div class="notes-toolbar">
+            <span class="notes-toolbar-hint">Catatan yang disematkan selalu berada di urutan paling atas.</span>
+            <button type="button" id="notes-add-btn" class="btn-notion-new">
+              <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Catatan Baru</span>
+            </button>
+          </div>
+          <div id="notes-cards-list" class="notes-cards-list"></div>
         </div>
 
         <!-- =========================================
@@ -1171,10 +1214,21 @@
 
           <hr class="notion-divider">
 
+          <!-- Kategori Tugas (Custom Categories) -->
+          <section id="profile-categories-section" class="profile-section" aria-labelledby="categories-heading">
+            <h2 id="categories-heading" class="database-title">Kategori Tugas</h2>
+            <p class="data-hint">Kelola kategori kustom beserta warna pill-nya. Menghapus kategori akan memindahkan tugas di dalamnya ke kategori default yang tersedia.</p>
+            <div id="profile-categories-list" class="profile-cat-list"></div>
+            <div id="profile-category-add-slot" class="profile-cat-add-slot"></div>
+          </section>
+
+          <hr class="notion-divider">
+
           <!-- Pengaturan Data -->
           <section class="profile-section" aria-labelledby="data-heading">
             <h2 id="data-heading" class="database-title">Pengaturan Data</h2>
-            <p class="data-hint">Backup mencakup profil, folder, tugas, catatan, serta pengaturan cover dan background. Impor akan menimpa data saat ini.</p>
+            <p class="data-hint">Backup mencakup profil, folder, kategori, tugas, catatan, serta pengaturan cover dan background. Impor mendukung mode gabungkan (Merge) atau timpa penuh.</p>
+            <div id="backup-reminder-banner" class="backup-reminder-banner" role="status" hidden></div>
             <div class="data-actions">
               <button type="button" id="export-backup-btn" class="btn-outline">
                 <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1201,11 +1255,12 @@
                   <line x1="12" y1="8" x2="12" y2="12"></line>
                   <line x1="12" y1="16" x2="12.01" y2="16"></line>
                 </svg>
-                <strong class="import-confirm-title">Konfirmasi Timpa Data Aktif</strong>
+                <strong class="import-confirm-title">Konfirmasi Impor Backup</strong>
               </div>
               <p id="import-confirm-summary" class="import-confirm-summary"></p>
               <div class="import-confirm-actions">
-                <button type="button" id="import-confirm-apply-btn" class="btn-danger-inline">Ya, Timpa Data</button>
+                <button type="button" id="import-confirm-merge-btn" class="btn-notion-new">Gabungkan Data (Merge)</button>
+                <button type="button" id="import-confirm-replace-btn" class="btn-danger-inline">Timpa Semua Data</button>
                 <button type="button" id="import-confirm-cancel-btn" class="btn-outline">Batal</button>
               </div>
             </div>
@@ -1323,6 +1378,21 @@
         <div class="prop-row">
           <div class="prop-label">
             <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="17 1 21 5 17 9"></polyline>
+              <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+              <polyline points="7 23 3 19 7 15"></polyline>
+              <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+            </svg>
+            <span>Pengulangan</span>
+          </div>
+          <div class="prop-value">
+            <button type="button" id="peek-recurrence-btn" class="recurrence-pill-btn" aria-haspopup="menu"></button>
+          </div>
+        </div>
+
+        <div class="prop-row">
+          <div class="prop-label">
+            <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="12" y1="17" x2="12" y2="22"></line>
               <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
             </svg>
@@ -1402,6 +1472,10 @@
         <button type="button" id="focus-sound-btn" class="topbar-btn" aria-pressed="true" title="Toggle bunyi notifikasi">
           <span id="focus-sound-icon" class="focus-sound-icon" aria-hidden="true"></span>
           <span id="focus-sound-label">Suara Aktif</span>
+        </button>
+        <button type="button" id="focus-notify-btn" class="topbar-btn" aria-pressed="false" title="Toggle Notifikasi Browser saat timer selesai">
+          <span id="focus-notify-icon" class="focus-sound-icon" aria-hidden="true"></span>
+          <span id="focus-notify-label">Notifikasi Browser</span>
         </button>
         <button type="button" id="focus-minimize-btn" class="topbar-btn" title="Tutup / Minimalkan Mode Fokus (Esc atau F)">
           <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1571,6 +1645,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=4"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

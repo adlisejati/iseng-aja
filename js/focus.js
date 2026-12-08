@@ -6,14 +6,18 @@ import {
   parseYMD,
   isTaskOverdue,
   formatTimerMMSS,
+  getRecurrenceLabel,
   createCategoryPillContent,
   iconCheck,
   iconPlay,
   iconPause,
   iconCalendar,
   iconCheckCircle,
+  iconRepeat,
   iconVolume2,
   iconVolumeX,
+  iconBell,
+  iconBellOff,
 } from './utils.js';
 import {
   dom,
@@ -22,6 +26,7 @@ import {
   hooks,
   saveState,
   getTodayFocusStats,
+  getCategoryColorKey,
 } from './state.js';
 
 let focusAudioCtx = null;
@@ -124,6 +129,99 @@ export function recordFocusCompletion(minutes) {
   hooks.renderDashboardStats();
 }
 
+export function isBrowserNotificationSupported() {
+  return typeof window !== 'undefined' && 'Notification' in window;
+}
+
+export function sendFocusBrowserNotification(completedMinutes) {
+  if (!state.focusNotificationEnabled || !isBrowserNotificationSupported()) return;
+  if (window.Notification.permission !== 'granted') return;
+  try {
+    const activeTask = focusTimer.taskId ? state.tasks.find((t) => t.id === focusTimer.taskId) : null;
+    const isBreak = focusTimer.presetKey === 'break';
+    const title = isBreak
+      ? 'Waktu Istirahat Selesai — Daily Workspace'
+      : `Sesi ${focusTimer.sessionLabel} Selesai (${completedMinutes} menit)`;
+    const body = activeTask
+      ? `Tugas: ${activeTask.text}`
+      : isBreak
+        ? 'Saatnya kembali fokus ke daftar tugas Anda.'
+        : 'Kerja bagus! Ambil jeda singkat atau lanjutkan sesi berikutnya.';
+    const notif = new window.Notification(title, {
+      body,
+      icon: './icons/icon-192.png',
+      tag: 'daily-workspace-focus',
+    });
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+    };
+  } catch {
+    // Ignore browser notification errors in restricted contexts
+  }
+}
+
+export async function toggleFocusNotification() {
+  if (state.focusNotificationEnabled) {
+    state.focusNotificationEnabled = false;
+    saveState();
+    renderFocusTimerUI();
+    hooks.showToast('Notifikasi browser dimatikan.', 'info');
+    return;
+  }
+
+  if (!isBrowserNotificationSupported()) {
+    state.focusNotificationEnabled = false;
+    saveStateSilentCheck();
+    renderFocusTimerUI();
+    hooks.showToast('Browser Anda tidak mendukung Notifikasi Sistem.', 'warning');
+    return;
+  }
+
+  const currentPerm = window.Notification.permission;
+  if (currentPerm === 'granted') {
+    state.focusNotificationEnabled = true;
+    saveState();
+    renderFocusTimerUI();
+    hooks.showToast('Notifikasi browser diaktifkan.');
+    return;
+  }
+
+  if (currentPerm === 'denied') {
+    state.focusNotificationEnabled = false;
+    saveState();
+    renderFocusTimerUI();
+    hooks.showToast(
+      'Izin notifikasi ditolak browser. Aktifkan izin situs di pengaturan browser jika ingin menggunakannya.',
+      'warning'
+    );
+    return;
+  }
+
+  try {
+    const perm = await window.Notification.requestPermission();
+    if (perm === 'granted') {
+      state.focusNotificationEnabled = true;
+      saveState();
+      renderFocusTimerUI();
+      hooks.showToast('Notifikasi browser diaktifkan.');
+    } else {
+      state.focusNotificationEnabled = false;
+      saveState();
+      renderFocusTimerUI();
+      hooks.showToast('Izin notifikasi tidak diberikan. Timer tetap memakai bunyi chime & toast.', 'warning');
+    }
+  } catch {
+    state.focusNotificationEnabled = false;
+    renderFocusTimerUI();
+    hooks.showToast('Tidak dapat meminta izin notifikasi di browser ini.', 'warning');
+  }
+}
+
+function saveStateSilentCheck() {
+  saveState();
+}
+
 export function completeFocusSession() {
   stopFocusInterval();
   focusTimer.status = 'idle';
@@ -139,6 +237,7 @@ export function completeFocusSession() {
   }
 
   playFocusChime();
+  sendFocusBrowserNotification(completedMinutes);
   hooks.updateDocumentTitle();
   renderFocusMiniPill();
   if (focusTimer.isOpen) {
@@ -297,9 +396,20 @@ export function renderFocusTaskSection() {
   pills.className = 'focus-task-pills';
 
   const catPill = document.createElement('span');
-  catPill.className = `category-pill category-pill--${activeTask.category.toLowerCase()}`;
+  const catColor = getCategoryColorKey(activeTask.category);
+  catPill.className = `category-pill category-pill--color-${catColor}`;
   catPill.appendChild(createCategoryPillContent(activeTask.category));
   pills.appendChild(catPill);
+
+  if (activeTask.recurrence && activeTask.recurrence !== 'none') {
+    const recBadge = document.createElement('span');
+    recBadge.className = 'recurrence-badge';
+    recBadge.appendChild(iconRepeat(11));
+    const recTxt = document.createElement('span');
+    recTxt.textContent = getRecurrenceLabel(activeTask.recurrence);
+    recBadge.appendChild(recTxt);
+    pills.appendChild(recBadge);
+  }
 
   const statusPill = document.createElement('span');
   statusPill.className = `status-pill status-pill--${activeTask.status}`;
@@ -429,6 +539,16 @@ export function renderFocusTimerUI() {
   dom.focusSoundBtn.classList.toggle('is-active', state.focusSoundEnabled);
   dom.focusSoundIcon.replaceChildren(state.focusSoundEnabled ? iconVolume2(16) : iconVolumeX(16));
   dom.focusSoundLabel.textContent = state.focusSoundEnabled ? 'Suara Aktif' : 'Suara Mati';
+
+  if (dom.focusNotifyBtn && dom.focusNotifyIcon && dom.focusNotifyLabel) {
+    const activeNotify =
+      state.focusNotificationEnabled &&
+      (!isBrowserNotificationSupported() || window.Notification.permission === 'granted');
+    dom.focusNotifyBtn.setAttribute('aria-pressed', String(activeNotify));
+    dom.focusNotifyBtn.classList.toggle('is-active', activeNotify);
+    dom.focusNotifyIcon.replaceChildren(activeNotify ? iconBell(16) : iconBellOff(16));
+    dom.focusNotifyLabel.textContent = activeNotify ? 'Notifikasi Aktif' : 'Notifikasi Browser';
+  }
 }
 
 export function renderFocusMode() {

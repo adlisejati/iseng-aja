@@ -33,10 +33,17 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Mode Fokus & Pomodoro**
   - Tombol `Fokus` di Topbar dan aksi cepat `Mulai Fokus` pada baris List, kartu Board, serta Side Peek Drawer.
   - Tampilan fullscreen bebas distraksi yang mengikuti tema aktif, menampilkan tugas aktif lengkap dengan checklist sub-tasks dan tombol `Tandai Tugas Selesai`, atau pilihan cepat tugas lewat custom popover (`Mode Fokus Bebas` / tugas belum selesai).
-  - Timer `JetBrains Mono` dengan preset `Fokus 25m`, `Deep Work 50m`, `Istirahat 5m`, serta input durasi custom (`1–120` menit), kontrol `Mulai`/`Jeda`/`Reset`, suara chime lembut murni Web Audio API (toggle aktif/mati), live `document.title`, mini-pill di Topbar saat diminimalkan, dan pencatatan waktu fokus harian ke `localStorage` & JSON backup.
-- **Quick-Add Bar Pintar & Aksi Cepat**
-  - Input tambah tugas cepat di atas database yang saat difokuskan memunculkan chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, dan pilihan kategori).
-  - Tombol `Arsipkan Semua Selesai` pada toolbar List/Board saat ada tugas selesai yang belum diarsipkan (dilengkapi Undo Toast 5 detik), serta tombol `Duplikat` di dalam Side Peek Drawer.
+  - Timer `JetBrains Mono` dengan preset `Fokus 25m`, `Deep Work 50m`, `Istirahat 5m`, serta input durasi custom (`1–120` menit), kontrol `Mulai`/`Jeda`/`Reset`, suara chime lembut murni Web Audio API, toggle opsional **Notifikasi Browser** (meminta izin hanya saat diaktifkan dan fallback ramah bila ditolak/tidak didukung), live `document.title`, mini-pill di Topbar saat diminimalkan, dan pencatatan waktu fokus harian ke `localStorage` & JSON backup.
+- **Tugas Berulang (Recurring Tasks):**
+  - Mendukung pengulangan `Sekali`, `Harian`, `Mingguan`, dan `Bulanan` yang dapat diatur lewat **Quick-Add Bar** maupun **Side Peek Drawer** dengan badge `repeat` di tampilan List & Board.
+  - Saat dicentang selesai, salinan selesai otomatis dicatat ke `Arsip Selesai` (agar progres harian tetap terhitung), sementara tugas aktif langsung dijadwalkan ulang ke tanggal berikutnya (`+1 hari` / `+7 hari` / `+1 bulan`) dengan status `To Do` & sub-tasks ter-reset, disertai Undo Toast 5 detik.
+- **Kategori Kustom (Custom Categories):**
+  - Tambah kategori baru (nama + 6 pilihan warna matte: `Biru`, `Hijau`, `Amber`, `Terakota`, `Ungu`, `Slate`), ubah nama/warna, dan hapus kategori secara inline lewat bagian `Kategori Tugas` di halaman `Profil` maupun langsung dari popover `Filter` / `Kategori`.
+  - Menghapus kategori memindahkan tugas terkait secara aman ke kategori default yang tersedia disertai Undo Toast 5 detik.
+- **Quick-Add Bar Pintar, Onboarding Bersih & Aksi Cepat:**
+  - Input tambah tugas cepat dengan chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, pilihan kategori kustom dinamis, pemilih `Folder`, dan pemilih `Pengulangan`).
+  - Banner tipis **Mulai Bersih (Hapus Data Contoh)** muncul di atas `Daily Tasks` selama data contoh bawaan masih ada (bisa dibersihkan 1-klik dengan Undo Toast atau ditutup permanen).
+  - Tombol `Arsipkan Semua Selesai` pada toolbar List/Board serta tombol `Duplikat` di dalam Side Peek Drawer.
 - **Database Daftar Kegiatan (3 Tampilan)**
   - **List View:** Baris rapat dengan drag handle 6 titik untuk mengubah urutan, checkbox, edit teks inline, due date, badge status & kategori berbasis custom popover menu, serta aksi saat hover.
   - **Board View (Kanban):** 3 kolom status (`To Do`, `In Progress`, `Done`) dengan drag-and-drop antar kolom yang otomatis memperbarui status dan progres. Di layar mobile (`<= 768px`), kolom mendukung *horizontal swipe* (`scroll-snap-type: x mandatory`, lebar `82vw`).
@@ -50,19 +57,20 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Chip filter cepat tenggat (`Semua`, `Hari Ini`, `Terlambat`) beserta indikator jumlah tugas terlambat berwarna merah redup yang dapat diklik untuk langsung memfilter tugas terlambat.
 - **Custom Date Picker & Due Date**
   - Popover kalender kustom bergaya Notion tanpa `<input type="date">` bawaan browser, navigasi bulan berbahasa Indonesia, pintasan cepat (`Hari Ini`, `Besok`, `Hapus Tanggal`), dan penanda overdue merah redup (`#E06C75`).
-- **Catatan Kilat & Arsip Selesai**
-  - Halaman dokumen catatan bergaya Notion dengan *auto-resize*, penghitung kata, dan *auto-save* ke `localStorage`.
+- **Catatan Kilat (Multi-Kartu, Pin, Checklist Ringan & Ubah Jadi Tugas)**
+  - Mendukung beberapa kartu catatan per folder dengan judul opsional, *auto-resize*, penghitung kata, dan *auto-save* ke `localStorage`.
+  - Dilengkapi tombol **Pin Catatan** (catatan penting selalu menempel di urutan paling atas), **Checklist Ringan** inline di dalam kartu catatan, serta aksi **Jadi Tugas** untuk menyalin isi & checklist catatan langsung menjadi tugas baru di folder aktif.
   - Halaman `Arsip Selesai` untuk meninjau, mengembalikan, atau membersihkan tugas yang sudah selesai.
-- **Halaman Profil, Backup/Restore JSON, dan Undo Toast**
+- **Halaman Profil, Backup Pintar (Merge/Replace), dan Undo Toast**
   - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
-  - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
-  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk folder, catatan per folder, tugas dengan `folderId`, cover/background kustom, tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` dengan validasi struktur file (tetap kompatibel dengan file backup v1/v2 lama) serta panel konfirmasi inline sebelum menimpa data aktif.
+  - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori dinamis) dihitung otomatis dari data tugas.
+  - **Backup/Restore JSON Pintar:** `Export Backup (.json)` menyimpan timestamp `lastBackupAt` beserta seluruh state (profil, folder, kategori, catatan terstruktur `quickNotes`, tugas dengan `folderId` & `recurrence`, cover/background kustom, tema, dan aksen warna), serta menampilkan pengingat halus jika belum pernah backup atau sudah lebih dari 7 hari. `Import Backup (.json)` tetap kompatibel mundur dengan backup v1/v2/v3 dan menyediakan dua pilihan di panel konfirmasi inline: **Gabungkan Data (Merge)** berdasarkan `id` atau **Timpa Semua Data**.
   - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
 - **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
-  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v4`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, registrasi seluruh modul `js/*.js`, serta parameter cache-busting `?v=4` untuk `style.css` dan `js/main.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v5`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, registrasi seluruh modul `js/*.js`, serta parameter cache-busting `?v=5` untuk `style.css` dan `js/main.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
   - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
@@ -78,18 +86,18 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 ## Struktur File
 
-- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=4`), entry point `<script type="module" src="js/main.js?v=4">`, dan ikon SVG inline bergaya Lucide.
+- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=5`), entry point `<script type="module" src="js/main.js?v=5">`, dan ikon SVG inline bergaya Lucide.
 - `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, layer custom background/cover, dan layout responsif desktop/mobile.
 - `js/` — Arsitektur Vanilla ES Modules tanpa build tool/bundler:
-  - `js/constants.js` — Konstanta default (tema, aksen, cover, kategori, ikon folder, shortcut keyboard, schema version).
-  - `js/utils.js` — Helper tanggal/waktu, pembuat elemen DOM aman (`createEl` via `textContent`), SVG Lucide helper, dan viewport clamping popover.
-  - `js/state.js` — Manajemen state, migrasi & load/save `localStorage`, normalisasi data, undo stack, helper kompresi `<canvas>`, dan export/import backup JSON.
-  - `js/folders.js` — Logika CRUD Custom Workspace Folder dan penyaringan data per folder.
-  - `js/focus.js` — Logika Mode Fokus, Pomodoro timer, Web Audio API chime, dan pencatatan menit fokus harian.
+  - `js/constants.js` — Konstanta default (tema, aksen, cover, kategori default & 6 warna matte, opsi pengulangan, ikon folder, shortcut keyboard, schema version).
+  - `js/utils.js` — Helper tanggal/waktu & pengulangan bulanan, pembuat elemen DOM aman (`createEl` via `textContent`), SVG Lucide helper, dan viewport clamping popover.
+  - `js/state.js` — Manajemen state, migrasi & load/save `localStorage`, normalisasi data, kategori kustom, logika tugas berulang, undo stack, helper kompresi `<canvas>`, dan export/import backup JSON (Merge & Replace).
+  - `js/folders.js` — Logika CRUD Custom Workspace Folder, penyaringan data per folder, dan pengelolaan Catatan Kilat (pin, checklist ringan, ubah jadi tugas).
+  - `js/focus.js` — Logika Mode Fokus, Pomodoro timer, Web Audio API chime, notifikasi browser opt-in, dan pencatatan menit fokus harian.
   - `js/render.js` — Fungsi render seluruh UI (Sidebar, Dashboard Statistik, List, Board, Calendar, Catatan Kilat, Arsip, Profil, Side Peek Drawer, Command Palette, Modal Shortcut).
   - `js/main.js` — Entry point inisialisasi, event delegation global, keyboard shortcuts, dan registrasi Service Worker.
 - `manifest.json` — Konfigurasi Web App Manifest untuk instalasi PWA di Android & Desktop.
-- `sw.js` — Service Worker ringan (`daily-workspace-v4`, Network-First + cache fallback untuk seluruh aset & modul ES) untuk dukungan offline.
+- `sw.js` — Service Worker ringan (`daily-workspace-v5`, Network-First + cache fallback untuk seluruh aset & modul ES) untuk dukungan offline.
 - `icons/` — Ikon aplikasi PWA (`icon.svg`, `icon-192.png`, `icon-512.png`).
 - `.nojekyll` — Penanda agar GitHub Pages menyajikan seluruh file statis langsung tanpa pemrosesan Jekyll.
 - `PRD.md` — Dokumen spesifikasi produk dan batasan ruang lingkup.

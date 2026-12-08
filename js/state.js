@@ -11,6 +11,14 @@ import {
   BG_OVERLAY_MAX,
   BG_OVERLAY_DEFAULT,
   CATEGORIES,
+  DEFAULT_CATEGORIES,
+  CATEGORY_COLORS,
+  MAX_CATEGORIES,
+  RECURRENCE_OPTIONS,
+  MAX_QUICK_NOTES,
+  MAX_NOTE_CHECKLIST_ITEMS,
+  STARTER_TASK_IDS,
+  STARTER_NOTE_ID,
   STATUSES,
   DAY_STATUSES,
   THEMES,
@@ -40,6 +48,9 @@ import {
   isValidYMD,
   parseYMD,
   addDaysYMD,
+  getNextRecurrenceDueDate,
+  getRecurrenceLabel,
+  formatShortDueDate,
 } from './utils.js';
 
 // =========================================
@@ -100,6 +111,9 @@ export function initDom() {
     pageIconTasks: byId('page-icon-tasks'),
     pageTitleTasks: byId('page-title-tasks'),
     tasksActiveFolderBar: byId('tasks-active-folder-bar'),
+    starterOnboardingBanner: byId('starter-onboarding-banner'),
+    starterCleanBtn: byId('starter-clean-btn'),
+    starterDismissBtn: byId('starter-dismiss-btn'),
     pageIconNotes: byId('page-icon-notes'),
     pageTitleNotes: byId('page-title-notes'),
     notesActiveFolderBar: byId('notes-active-folder-bar'),
@@ -158,6 +172,9 @@ export function initDom() {
     quickAddSubmitBtn: byId('quick-add-submit-btn'),
     quickAddChips: byId('quick-add-chips'),
     quickPriorityChip: byId('quick-priority-chip'),
+    quickCategoryGroup: byId('quick-category-group'),
+    quickRecurrenceChip: byId('quick-recurrence-chip'),
+    quickRecurrenceLabel: byId('quick-recurrence-label'),
     quickFolderChip: byId('quick-folder-chip'),
     quickFolderDot: byId('quick-folder-dot'),
     quickFolderLabel: byId('quick-folder-label'),
@@ -195,9 +212,13 @@ export function initDom() {
 
     inlineNotesEditor: byId('inline-notes-editor'),
     inlineNotesFolderPill: byId('inline-notes-folder-pill'),
+    inlineNotePinBtn: byId('inline-note-pin-btn'),
+    inlineNoteConvertBtn: byId('inline-note-convert-btn'),
+    inlineNoteChecklist: byId('inline-note-checklist'),
+    inlineNoteCheckAddSlot: byId('inline-note-check-add-slot'),
     openFullNotesBtn: byId('open-full-notes-btn'),
-    fullNotesEditor: byId('full-notes-editor'),
-    allFoldersNotesList: byId('all-folders-notes-list'),
+    notesAddBtn: byId('notes-add-btn'),
+    notesCardsList: byId('notes-cards-list'),
     notesUpdatedAt: byId('notes-updated-at'),
     notesWordCount: byId('notes-word-count'),
 
@@ -228,12 +249,17 @@ export function initDom() {
     profileAccentOptions: byId('profile-accent-options'),
     profileCoverControls: byId('profile-cover-controls'),
     profileBgControls: byId('profile-bg-controls'),
+    profileCategoriesSection: byId('profile-categories-section'),
+    profileCategoriesList: byId('profile-categories-list'),
+    profileCategoryAddSlot: byId('profile-category-add-slot'),
+    backupReminderBanner: byId('backup-reminder-banner'),
     exportBackupBtn: byId('export-backup-btn'),
     importBackupBtn: byId('import-backup-btn'),
     importFileInput: byId('import-file-input'),
     importConfirmBox: byId('import-confirm-box'),
     importConfirmSummary: byId('import-confirm-summary'),
-    importConfirmApplyBtn: byId('import-confirm-apply-btn'),
+    importConfirmMergeBtn: byId('import-confirm-merge-btn'),
+    importConfirmReplaceBtn: byId('import-confirm-replace-btn'),
     importConfirmCancelBtn: byId('import-confirm-cancel-btn'),
     toastRegion: byId('toast-region'),
 
@@ -248,6 +274,7 @@ export function initDom() {
     peekCategoryBtn: byId('peek-category-btn'),
     peekFolderBtn: byId('peek-folder-btn'),
     peekDateBtn: byId('peek-date-btn'),
+    peekRecurrenceBtn: byId('peek-recurrence-btn'),
     peekPriorityToggle: byId('peek-priority-toggle'),
     peekPriorityNote: byId('peek-priority-note'),
     peekSubtaskCount: byId('peek-subtask-count'),
@@ -266,6 +293,9 @@ export function initDom() {
     focusSoundBtn: byId('focus-sound-btn'),
     focusSoundIcon: byId('focus-sound-icon'),
     focusSoundLabel: byId('focus-sound-label'),
+    focusNotifyBtn: byId('focus-notify-btn'),
+    focusNotifyIcon: byId('focus-notify-icon'),
+    focusNotifyLabel: byId('focus-notify-label'),
     focusMinimizeBtn: byId('focus-minimize-btn'),
     focusMinimizeLabel: byId('focus-minimize-label'),
     focusTaskPickerBtn: byId('focus-task-picker-btn'),
@@ -288,7 +318,9 @@ export const hooks = {
   renderAll: () => {},
   renderDatabase: () => {},
   renderDashboardStats: () => {},
+  renderNotes: () => {},
   renderProfile: () => {},
+  renderProfileCategories: () => {},
   renderProfileAppearance: () => {},
   renderShellPreferences: () => {},
   applyCoverAndBackgroundPreferences: () => {},
@@ -342,11 +374,17 @@ export const ui = {
     editingId: null,
     deletingId: null,
   },
+  categoryUiState: {
+    creating: false,
+    editingId: null,
+    deletingId: null,
+  },
   quickAddDraft: {
     duePreset: null, // 'today' | 'tomorrow' | 'week' | null
     isPriority: false,
     category: 'Harian',
     categoryTouched: false,
+    recurrence: 'none',
     folderId: DEFAULT_FOLDER_ID,
     folderTouched: false,
   },
@@ -545,12 +583,278 @@ export function clampBgOverlayOpacity(value) {
   return Math.max(BG_OVERLAY_MIN, Math.min(BG_OVERLAY_MAX, Math.round(num)));
 }
 
+export function createDefaultCategories() {
+  return DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+}
+
+export function normalizeCategories(rawCategories, rawTasks) {
+  const validColors = new Set(CATEGORY_COLORS.map((c) => c.key));
+  const seenIds = new Set();
+  const seenNamesLower = new Set();
+  const result = [];
+
+  if (Array.isArray(rawCategories) && rawCategories.length > 0) {
+    rawCategories.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const name = typeof item.name === 'string' ? item.name.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+      if (!name) return;
+      const lower = name.toLowerCase();
+      if (seenNamesLower.has(lower)) return;
+      let id = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+      if (!id || seenIds.has(id)) {
+        id = `cat_${generateId().slice(0, 10)}`;
+      }
+      seenIds.add(id);
+      seenNamesLower.add(lower);
+      result.push({
+        id,
+        name,
+        color: validColors.has(item.color) ? item.color : 'slate',
+      });
+    });
+  }
+
+  if (result.length === 0) {
+    createDefaultCategories().forEach((c) => {
+      seenIds.add(c.id);
+      seenNamesLower.add(c.name.toLowerCase());
+      result.push(c);
+    });
+  }
+
+  if (Array.isArray(rawTasks)) {
+    rawTasks.forEach((t) => {
+      if (!t || typeof t !== 'object' || typeof t.category !== 'string') return;
+      const name = t.category.replace(/\s+/g, ' ').trim().slice(0, 24);
+      if (!name) return;
+      const lower = name.toLowerCase();
+      if (!seenNamesLower.has(lower) && result.length < MAX_CATEGORIES) {
+        const matchedDefault = DEFAULT_CATEGORIES.find((d) => d.name.toLowerCase() === lower);
+        const id = matchedDefault && !seenIds.has(matchedDefault.id)
+          ? matchedDefault.id
+          : `cat_${generateId().slice(0, 10)}`;
+        seenIds.add(id);
+        seenNamesLower.add(lower);
+        result.push({
+          id,
+          name: matchedDefault ? matchedDefault.name : name,
+          color: matchedDefault ? matchedDefault.color : 'slate',
+        });
+      }
+    });
+  }
+
+  return result.slice(0, MAX_CATEGORIES);
+}
+
+export function normalizeNoteChecklist(raw) {
+  if (!Array.isArray(raw)) return [];
+  const result = [];
+  raw.forEach((item) => {
+    if (!item || typeof item !== 'object' || typeof item.text !== 'string') return;
+    const text = item.text.replace(/\s+/g, ' ').trim().slice(0, 180);
+    if (!text) return;
+    result.push({
+      id: typeof item.id === 'string' && item.id ? item.id : generateId(),
+      text,
+      done: Boolean(item.done),
+    });
+  });
+  return result.slice(0, MAX_NOTE_CHECKLIST_ITEMS);
+}
+
+export function normalizeQuickNotes(rawQuickNotes, rawFolderNotes, legacyNotes, legacyUpdatedAt, validFolderIds) {
+  const result = [];
+  const seenIds = new Set();
+  const fallbackTime = typeof legacyUpdatedAt === 'number' && Number.isFinite(legacyUpdatedAt) ? legacyUpdatedAt : Date.now();
+
+  if (Array.isArray(rawQuickNotes)) {
+    rawQuickNotes.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      let id = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+      if (!id || seenIds.has(id)) {
+        id = `note_${generateId().slice(0, 12)}`;
+      }
+      seenIds.add(id);
+      const createdAt = typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : fallbackTime;
+      const updatedAt = typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : createdAt;
+      const pinned = Boolean(item.pinned);
+      result.push({
+        id,
+        folderId: typeof item.folderId === 'string' && validFolderIds.has(item.folderId) ? item.folderId : DEFAULT_FOLDER_ID,
+        title: typeof item.title === 'string' ? item.title.replace(/\s+/g, ' ').trim().slice(0, 80) : '',
+        content: typeof item.content === 'string' ? item.content : '',
+        pinned,
+        pinnedAt: pinned && typeof item.pinnedAt === 'number' && Number.isFinite(item.pinnedAt) ? item.pinnedAt : (pinned ? updatedAt : 0),
+        checklist: normalizeNoteChecklist(item.checklist),
+        createdAt,
+        updatedAt,
+      });
+    });
+    return result.slice(0, MAX_QUICK_NOTES);
+  }
+
+  // Migrate legacy v1/v2/v3 folderNotes / notes into quickNotes using deterministic IDs
+  const folderNotesMap = normalizeFolderNotes(rawFolderNotes, legacyNotes, legacyUpdatedAt, validFolderIds);
+  Object.keys(folderNotesMap).forEach((fid) => {
+    const entry = folderNotesMap[fid];
+    if (!entry || !entry.content || !entry.content.trim()) return;
+    result.push({
+      id: `note-legacy-${fid}`,
+      folderId: fid,
+      title: '',
+      content: entry.content,
+      pinned: false,
+      pinnedAt: 0,
+      checklist: [],
+      createdAt: entry.updatedAt || fallbackTime,
+      updatedAt: entry.updatedAt || fallbackTime,
+    });
+  });
+
+  return result.slice(0, MAX_QUICK_NOTES);
+}
+
+export function syncLegacyNotesFromQuickNotes(targetState = state) {
+  const folderNotes = {};
+  const validFolders = Array.isArray(targetState.folders) ? targetState.folders : [createDefaultFolder()];
+  validFolders.forEach((f) => {
+    const folderCards = (targetState.quickNotes || []).filter((n) => n.folderId === f.id);
+    if (folderCards.length > 0) {
+      const sorted = folderCards.slice().sort((a, b) => {
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+      const latestTs = sorted.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0) || Date.now();
+      folderNotes[f.id] = {
+        content: sorted[0].content || '',
+        updatedAt: latestTs,
+      };
+    } else {
+      folderNotes[f.id] = { content: '', updatedAt: Date.now() };
+    }
+  });
+  targetState.folderNotes = folderNotes;
+  const def = folderNotes[DEFAULT_FOLDER_ID] || { content: '', updatedAt: Date.now() };
+  targetState.notes = def.content;
+  targetState.notesUpdatedAt = def.updatedAt;
+}
+
+export function normalizeStateObject(parsed) {
+  const folders = normalizeFolders(parsed.folders);
+  const validFolderIds = new Set(folders.map((f) => f.id));
+  const activeFolderId =
+    typeof parsed.activeFolderId === 'string' && validFolderIds.has(parsed.activeFolderId)
+      ? parsed.activeFolderId
+      : 'all';
+
+  const categories = normalizeCategories(parsed.categories, parsed.tasks);
+  const categoryNameMap = new Map(categories.map((c) => [c.name.toLowerCase(), c.name]));
+  const fallbackCategory =
+    categories.find((c) => c.name.toLowerCase() === 'harian')?.name ||
+    categories.find((c) => c.name.toLowerCase() === 'umum')?.name ||
+    categories[0].name;
+
+  const validStatusKeys = STATUSES.map((s) => s.key);
+  const validRecurrenceKeys = RECURRENCE_OPTIONS.map((r) => r.key);
+  const tasks = Array.isArray(parsed.tasks)
+    ? parsed.tasks
+        .filter((item) => item && typeof item.id === 'string' && typeof item.text === 'string')
+        .map((item) => {
+          const rawCat = typeof item.category === 'string' ? item.category.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+          const resolvedCat = categoryNameMap.get(rawCat.toLowerCase()) || fallbackCategory;
+          const resolvedStatus = validStatusKeys.includes(item.status) ? item.status : 'todo';
+          return {
+            id: item.id,
+            text: item.text.trim(),
+            category: resolvedCat,
+            status: resolvedStatus,
+            folderId: typeof item.folderId === 'string' && validFolderIds.has(item.folderId) ? item.folderId : DEFAULT_FOLDER_ID,
+            recurrence: validRecurrenceKeys.includes(item.recurrence) ? item.recurrence : 'none',
+            dueDate: isValidYMD(item.dueDate) ? item.dueDate : null,
+            isPriority: Boolean(item.isPriority),
+            archived: resolvedStatus === 'done' && Boolean(item.archived),
+            createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+            notes: typeof item.notes === 'string' ? item.notes : '',
+            subtasks: normalizeSubtasks(item.subtasks),
+          };
+        })
+        .filter((item) => item.text.length > 0)
+    : [];
+
+  let pCount = 0;
+  tasks.forEach((t) => {
+    if (t.status === 'done') {
+      t.isPriority = false;
+    } else if (t.isPriority) {
+      if (pCount < MAX_PRIORITIES) pCount += 1;
+      else t.isPriority = false;
+    }
+  });
+
+  const legacyNotes = typeof parsed.notes === 'string' ? parsed.notes : '';
+  const legacyNotesUpdatedAt = typeof parsed.notesUpdatedAt === 'number' ? parsed.notesUpdatedAt : Date.now();
+  const quickNotes = normalizeQuickNotes(
+    parsed.quickNotes,
+    parsed.folderNotes,
+    legacyNotes,
+    legacyNotesUpdatedAt,
+    validFolderIds
+  );
+  const validCoverPositions = COVER_POSITIONS.map((p) => p.key);
+  const rawCatFilter = typeof parsed.categoryFilter === 'string' ? parsed.categoryFilter.trim() : 'all';
+  const resolvedCatFilter =
+    rawCatFilter === 'all' ? 'all' : (categoryNameMap.get(rawCatFilter.toLowerCase()) || 'all');
+
+  const normalized = {
+    pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
+    notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
+    focusDate: isValidYMD(parsed.focusDate) ? parsed.focusDate : getTodayYMD(),
+    activePage: ['tasks', 'notes', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
+    activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
+    activeFolderId,
+    categoryFilter: resolvedCatFilter,
+    coverVisible: typeof parsed.coverVisible === 'boolean' ? parsed.coverVisible : true,
+    coverPreset: [1, 2, 3, 4, 5].includes(parsed.coverPreset) ? parsed.coverPreset : 1,
+    coverCustomImage: normalizeWorkspaceImageDataUrl(parsed.coverCustomImage),
+    coverPosition: validCoverPositions.includes(parsed.coverPosition) ? parsed.coverPosition : 'center',
+    bgCustomImage: normalizeWorkspaceImageDataUrl(parsed.bgCustomImage),
+    bgOverlayOpacity: clampBgOverlayOpacity(parsed.bgOverlayOpacity),
+    fullWidth: Boolean(parsed.fullWidth),
+    sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
+    dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
+    theme: THEMES.some((t) => t.key === parsed.theme) ? parsed.theme : 'warm-dark',
+    accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : 'ocean',
+    sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
+    dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
+    statsCollapsed: Boolean(parsed.statsCollapsed),
+    focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
+    focusNotificationEnabled: Boolean(parsed.focusNotificationEnabled),
+    starterBannerDismissed: Boolean(parsed.starterBannerDismissed),
+    lastBackupAt:
+      typeof parsed.lastBackupAt === 'number' && Number.isFinite(parsed.lastBackupAt) && parsed.lastBackupAt > 0
+        ? parsed.lastBackupAt
+        : null,
+    focusStats: normalizeFocusStats(parsed.focusStats),
+    categories,
+    folders,
+    quickNotes,
+    folderNotes: {},
+    profile: normalizeProfile(parsed.profile),
+    tasks,
+    notes: '',
+    notesUpdatedAt: legacyNotesUpdatedAt,
+  };
+  syncLegacyNotesFromQuickNotes(normalized);
+  return normalized;
+}
+
 export function createStarterState() {
   const now = Date.now();
   const today = getTodayYMD();
   const tomorrow = addDaysYMD(today, 1);
   const starterNotes =
-    'Catatan singkat hari ini:\n- Fokus selesaikan latihan binary tree & graph traversal sebelum malam.\n- Cek ulang penanganan timeout pada endpoint auth setelah refactor selesai.\n- Siapkan daftar pertanyaan untuk sesi asistensi besok pagi.';
+    'Catatan singkat hari ini:\n- Fokus selesaikan latihan binary tree & graph traversal sebelum malam.\n- Cek ulang penanganan timeout pada endpoint auth setelah refactor selesai.';
   return {
     pageTitle: 'Daily Tasks',
     notesTitle: 'Catatan Kilat',
@@ -574,8 +878,31 @@ export function createStarterState() {
     dueFilter: 'all',
     statsCollapsed: false,
     focusSoundEnabled: true,
+    focusNotificationEnabled: false,
+    starterBannerDismissed: false,
+    lastBackupAt: null,
     focusStats: {},
+    categories: createDefaultCategories(),
     folders: [createDefaultFolder()],
+    quickNotes: [
+      {
+        id: STARTER_NOTE_ID,
+        folderId: DEFAULT_FOLDER_ID,
+        title: 'Catatan Harian',
+        content: starterNotes,
+        pinned: false,
+        pinnedAt: 0,
+        checklist: [
+          {
+            id: 'nchk-1',
+            text: 'Siapkan daftar pertanyaan untuk sesi asistensi besok pagi',
+            done: false,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
     folderNotes: {
       [DEFAULT_FOLDER_ID]: { content: starterNotes, updatedAt: now },
     },
@@ -587,6 +914,7 @@ export function createStarterState() {
         category: 'Kuliah',
         status: 'in-progress',
         folderId: DEFAULT_FOLDER_ID,
+        recurrence: 'none',
         dueDate: today,
         isPriority: true,
         archived: false,
@@ -604,6 +932,7 @@ export function createStarterState() {
         category: 'Coding',
         status: 'todo',
         folderId: DEFAULT_FOLDER_ID,
+        recurrence: 'none',
         dueDate: tomorrow,
         isPriority: false,
         archived: false,
@@ -617,6 +946,7 @@ export function createStarterState() {
         category: 'Harian',
         status: 'done',
         folderId: DEFAULT_FOLDER_ID,
+        recurrence: 'none',
         dueDate: today,
         isPriority: false,
         archived: false,
@@ -650,80 +980,7 @@ export function loadState() {
       return;
     }
 
-    const folders = normalizeFolders(parsed.folders);
-    const validFolderIds = new Set(folders.map((f) => f.id));
-    const activeFolderId =
-      typeof parsed.activeFolderId === 'string' && validFolderIds.has(parsed.activeFolderId)
-        ? parsed.activeFolderId
-        : 'all';
-
-    const validStatusKeys = STATUSES.map((s) => s.key);
-    const tasks = Array.isArray(parsed.tasks)
-      ? parsed.tasks
-          .filter((item) => item && typeof item.id === 'string' && typeof item.text === 'string')
-          .map((item) => ({
-            id: item.id,
-            text: item.text.trim(),
-            category: CATEGORIES.includes(item.category) ? item.category : 'Harian',
-            status: validStatusKeys.includes(item.status) ? item.status : 'todo',
-            folderId: typeof item.folderId === 'string' && validFolderIds.has(item.folderId) ? item.folderId : DEFAULT_FOLDER_ID,
-            dueDate: isValidYMD(item.dueDate) ? item.dueDate : null,
-            isPriority: Boolean(item.isPriority),
-            archived: (validStatusKeys.includes(item.status) ? item.status : 'todo') === 'done' && Boolean(item.archived),
-            createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
-            notes: typeof item.notes === 'string' ? item.notes : '',
-            subtasks: normalizeSubtasks(item.subtasks),
-          }))
-          .filter((item) => item.text.length > 0)
-      : [];
-
-    let pCount = 0;
-    tasks.forEach((t) => {
-      if (t.status === 'done') {
-        t.isPriority = false;
-      } else if (t.isPriority) {
-        if (pCount < MAX_PRIORITIES) pCount += 1;
-        else t.isPriority = false;
-      }
-    });
-
-    const legacyNotes = typeof parsed.notes === 'string' ? parsed.notes : '';
-    const legacyNotesUpdatedAt = typeof parsed.notesUpdatedAt === 'number' ? parsed.notesUpdatedAt : Date.now();
-    const folderNotes = normalizeFolderNotes(parsed.folderNotes, legacyNotes, legacyNotesUpdatedAt, validFolderIds);
-    const defaultNoteEntry = folderNotes[DEFAULT_FOLDER_ID] || { content: legacyNotes, updatedAt: legacyNotesUpdatedAt };
-    const validCoverPositions = COVER_POSITIONS.map((p) => p.key);
-
-    state = {
-      pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
-      notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
-      focusDate: isValidYMD(parsed.focusDate) ? parsed.focusDate : getTodayYMD(),
-      activePage: ['tasks', 'notes', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
-      activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
-      activeFolderId,
-      categoryFilter: parsed.categoryFilter === 'all' || CATEGORIES.includes(parsed.categoryFilter) ? parsed.categoryFilter : 'all',
-      coverVisible: typeof parsed.coverVisible === 'boolean' ? parsed.coverVisible : true,
-      coverPreset: [1, 2, 3, 4, 5].includes(parsed.coverPreset) ? parsed.coverPreset : 1,
-      coverCustomImage: normalizeWorkspaceImageDataUrl(parsed.coverCustomImage),
-      coverPosition: validCoverPositions.includes(parsed.coverPosition) ? parsed.coverPosition : 'center',
-      bgCustomImage: normalizeWorkspaceImageDataUrl(parsed.bgCustomImage),
-      bgOverlayOpacity: clampBgOverlayOpacity(parsed.bgOverlayOpacity),
-      fullWidth: Boolean(parsed.fullWidth),
-      sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
-      dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
-      theme: THEMES.some((t) => t.key === parsed.theme) ? parsed.theme : 'warm-dark',
-      accent: ACCENTS.some((a) => a.key === parsed.accent) ? parsed.accent : 'ocean',
-      sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
-      dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
-      statsCollapsed: Boolean(parsed.statsCollapsed),
-      focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
-      focusStats: normalizeFocusStats(parsed.focusStats),
-      folders,
-      folderNotes,
-      profile: normalizeProfile(parsed.profile),
-      tasks,
-      notes: defaultNoteEntry.content,
-      notesUpdatedAt: defaultNoteEntry.updatedAt,
-    };
+    state = normalizeStateObject(parsed);
   } catch {
     state = createStarterState();
   }
@@ -1041,10 +1298,12 @@ export function resetBgImage() {
 // =========================================
 export function exportBackup(beforeExportFn) {
   if (typeof beforeExportFn === 'function') beforeExportFn();
+  state.lastBackupAt = Date.now();
+  saveStateSilent();
   const payload = {
     format: 'daily-workspace-backup',
     version: SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
+    exportedAt: new Date(state.lastBackupAt).toISOString(),
     data: state,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1056,6 +1315,7 @@ export function exportBackup(beforeExportFn) {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  hooks.renderProfile();
   hooks.showToast('Backup berhasil diekspor.');
 }
 
@@ -1106,6 +1366,12 @@ export function extractBackupPayload(parsed) {
   if (payload.folders !== undefined && !Array.isArray(payload.folders)) {
     return { error: 'Daftar folder pada backup tidak valid.' };
   }
+  if (payload.categories !== undefined && !Array.isArray(payload.categories)) {
+    return { error: 'Daftar kategori pada backup tidak valid.' };
+  }
+  if (payload.quickNotes !== undefined && !Array.isArray(payload.quickNotes)) {
+    return { error: 'Daftar catatan terstruktur pada backup tidak valid.' };
+  }
   if (
     payload.folderNotes !== undefined &&
     (payload.folderNotes === null || typeof payload.folderNotes !== 'object' || Array.isArray(payload.folderNotes))
@@ -1128,9 +1394,143 @@ export function cancelPendingBackupImport(notify = false) {
   }
 }
 
-export function applyPendingBackupImport() {
+export function mergeBackupPayload(rawPayload) {
+  const incoming = normalizeStateObject(rawPayload);
+  const previousRaw = localStorage.getItem(STORAGE_KEY);
+
+  let addedFolders = 0;
+  const existingFolderIds = new Set(state.folders.map((f) => f.id));
+  incoming.folders.forEach((f) => {
+    if (!existingFolderIds.has(f.id) && state.folders.length < MAX_FOLDERS) {
+      state.folders.push({ ...f });
+      existingFolderIds.add(f.id);
+      addedFolders += 1;
+    }
+  });
+
+  let addedCategories = 0;
+  const existingCatIds = new Set(state.categories.map((c) => c.id));
+  const existingCatNames = new Map(state.categories.map((c) => [c.name.toLowerCase(), c.name]));
+  incoming.categories.forEach((c) => {
+    const lower = c.name.toLowerCase();
+    if (!existingCatIds.has(c.id) && !existingCatNames.has(lower) && state.categories.length < MAX_CATEGORIES) {
+      state.categories.push({ ...c });
+      existingCatIds.add(c.id);
+      existingCatNames.set(lower, c.name);
+      addedCategories += 1;
+    }
+  });
+
+  let addedTasks = 0;
+  const existingTaskIds = new Set(state.tasks.map((t) => t.id));
+  let priorityCount = getPriorityCount();
+  const fallbackCat = getDefaultCategoryName();
+
+  incoming.tasks.forEach((t) => {
+    if (existingTaskIds.has(t.id)) return;
+    existingTaskIds.add(t.id);
+    const resolvedFolderId = existingFolderIds.has(t.folderId) ? t.folderId : DEFAULT_FOLDER_ID;
+    const resolvedCategory = existingCatNames.get(t.category.toLowerCase()) || fallbackCat;
+    const canPin = Boolean(t.isPriority) && t.status !== 'done' && priorityCount < MAX_PRIORITIES;
+    if (canPin) priorityCount += 1;
+    state.tasks.push({
+      ...t,
+      folderId: resolvedFolderId,
+      category: resolvedCategory,
+      isPriority: canPin,
+      subtasks: Array.isArray(t.subtasks) ? t.subtasks.map((s) => ({ ...s })) : [],
+    });
+    addedTasks += 1;
+  });
+
+  let addedNotes = 0;
+  let updatedNotes = 0;
+  const noteMap = new Map(state.quickNotes.map((n) => [n.id, n]));
+  incoming.quickNotes.forEach((n) => {
+    const resolvedFolderId = existingFolderIds.has(n.folderId) ? n.folderId : DEFAULT_FOLDER_ID;
+    const existingNote = noteMap.get(n.id);
+    if (!existingNote) {
+      if (state.quickNotes.length < MAX_QUICK_NOTES) {
+        const cloned = {
+          ...n,
+          folderId: resolvedFolderId,
+          checklist: Array.isArray(n.checklist) ? n.checklist.map((c) => ({ ...c })) : [],
+        };
+        state.quickNotes.push(cloned);
+        noteMap.set(cloned.id, cloned);
+        addedNotes += 1;
+      }
+    } else if ((n.updatedAt || 0) > (existingNote.updatedAt || 0)) {
+      existingNote.folderId = resolvedFolderId;
+      existingNote.title = n.title;
+      existingNote.content = n.content;
+      existingNote.pinned = n.pinned;
+      existingNote.pinnedAt = n.pinnedAt;
+      existingNote.checklist = Array.isArray(n.checklist) ? n.checklist.map((c) => ({ ...c })) : [];
+      existingNote.updatedAt = n.updatedAt;
+      updatedNotes += 1;
+    }
+  });
+
+  if (!state.focusStats || typeof state.focusStats !== 'object') {
+    state.focusStats = {};
+  }
+  Object.entries(incoming.focusStats || {}).forEach(([ymd, entry]) => {
+    const prev = state.focusStats[ymd] || { minutes: 0, sessions: 0 };
+    state.focusStats[ymd] = {
+      minutes: Math.max(prev.minutes, entry.minutes),
+      sessions: Math.max(prev.sessions, entry.sessions),
+    };
+  });
+
+  syncLegacyNotesFromQuickNotes(state);
+  const res = trySaveState();
+  if (!res.ok) {
+    if (previousRaw !== null) {
+      localStorage.setItem(STORAGE_KEY, previousRaw);
+      loadState();
+    }
+    return { error: 'Penyimpanan browser penuh. Penggabungan dibatalkan.' };
+  }
+
+  return { addedTasks, addedNotes, updatedNotes, addedFolders, addedCategories };
+}
+
+export function applyPendingBackupImport(mode = 'replace') {
   if (!ui.pendingBackupImport || !ui.pendingBackupImport.payload) return;
   const payload = ui.pendingBackupImport.payload;
+
+  if (mode === 'merge') {
+    const summary = mergeBackupPayload(payload);
+    if (summary.error) {
+      hooks.showToast(summary.error, 'error');
+      return;
+    }
+    cancelPendingBackupImport(false);
+    hooks.closePopover();
+    hooks.closePeekDrawer();
+    hooks.renderAll();
+    flashSaveIndicator();
+    ui.backupGeneration += 1;
+    clearUndoStack();
+    hooks.clearAllToasts();
+
+    const parts = [];
+    if (summary.addedTasks > 0) parts.push(`${summary.addedTasks} tugas`);
+    if (summary.addedNotes > 0) parts.push(`${summary.addedNotes} catatan`);
+    if (summary.addedFolders > 0) parts.push(`${summary.addedFolders} folder`);
+    if (summary.addedCategories > 0) parts.push(`${summary.addedCategories} kategori`);
+    const noteUpdateText = summary.updatedNotes > 0 ? `, ${summary.updatedNotes} catatan diperbarui` : '';
+    const msg =
+      parts.length > 0
+        ? `Data digabungkan: +${parts.join(', ')}${noteUpdateText}.`
+        : summary.updatedNotes > 0
+          ? `Data digabungkan: ${summary.updatedNotes} catatan diperbarui.`
+          : 'Data sudah sinkron, tidak ada item baru yang perlu ditambahkan.';
+    hooks.showToast(msg);
+    return;
+  }
+
   const previousRaw = localStorage.getItem(STORAGE_KEY);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -1159,7 +1559,7 @@ export function applyPendingBackupImport() {
   ui.backupGeneration += 1;
   clearUndoStack();
   hooks.clearAllToasts();
-  hooks.showToast(`Backup diimpor: ${state.tasks.length} tugas dipulihkan.`);
+  hooks.showToast(`Backup diimpor (replace): ${state.tasks.length} tugas dipulihkan.`);
 }
 
 export function stageBackupImportFile(file) {
@@ -1195,6 +1595,10 @@ export function stageBackupImportFile(file) {
     const fileName = file.name || 'backup.json';
     const taskCount = result.payload.tasks.length;
     const doneCount = result.payload.tasks.filter((t) => t.status === 'done').length;
+    const noteCount = Array.isArray(result.payload.quickNotes) ? result.payload.quickNotes.length : 0;
+    const folderCount = Array.isArray(result.payload.folders) ? result.payload.folders.length : 1;
+    const catCount = Array.isArray(result.payload.categories) ? result.payload.categories.length : DEFAULT_CATEGORIES.length;
+
     ui.pendingBackupImport = {
       payload: result.payload,
       fileName,
@@ -1203,7 +1607,7 @@ export function stageBackupImportFile(file) {
     };
 
     dom.importConfirmSummary.textContent =
-      `File "${fileName}" berisi ${taskCount} tugas (${doneCount} selesai). Mengimpor akan menimpa seluruh ${state.tasks.length} tugas, catatan, dan preferensi yang aktif saat ini.`;
+      `File "${fileName}" berisi ${taskCount} tugas (${doneCount} selesai), ${noteCount} catatan, ${folderCount} folder, dan ${catCount} kategori. Pilih "Gabungkan Data (Merge)" untuk menambah item baru tanpa menghapus data lokal, atau "Timpa Semua Data" untuk mengganti penuh.`;
     dom.importConfirmBox.hidden = false;
     window.requestAnimationFrame(() => {
       dom.importConfirmBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1214,13 +1618,243 @@ export function stageBackupImportFile(file) {
 }
 
 // =========================================
+// Custom Categories CRUD
+// =========================================
+export function getDefaultCategoryName() {
+  const harian = state.categories.find((c) => c.name.toLowerCase() === 'harian');
+  if (harian) return harian.name;
+  const umum = state.categories.find((c) => c.name.toLowerCase() === 'umum');
+  if (umum) return umum.name;
+  return state.categories[0] ? state.categories[0].name : 'Harian';
+}
+
+export function getCategoryByName(name) {
+  if (typeof name !== 'string' || !name.trim()) return state.categories[0] || DEFAULT_CATEGORIES[0];
+  const lower = name.trim().toLowerCase();
+  return (
+    state.categories.find((c) => c.name.toLowerCase() === lower) ||
+    state.categories[0] ||
+    DEFAULT_CATEGORIES[0]
+  );
+}
+
+export function getCategoryColorKey(name) {
+  const cat = getCategoryByName(name);
+  return cat && CATEGORY_COLORS.some((c) => c.key === cat.color) ? cat.color : 'slate';
+}
+
+export function createCategory({ name, color }) {
+  const cleanedName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  if (!cleanedName) {
+    hooks.showToast('Nama kategori tidak boleh kosong.', 'warning');
+    return null;
+  }
+  if (state.categories.some((c) => c.name.toLowerCase() === cleanedName.toLowerCase())) {
+    hooks.showToast(`Kategori "${cleanedName}" sudah ada.`, 'warning');
+    return null;
+  }
+  if (state.categories.length >= MAX_CATEGORIES) {
+    hooks.showToast(`Maksimal ${MAX_CATEGORIES} kategori.`, 'warning');
+    return null;
+  }
+
+  const validColor = CATEGORY_COLORS.some((c) => c.key === color) ? color : 'ocean';
+  const newCategory = {
+    id: `cat_${generateId().slice(0, 10)}`,
+    name: cleanedName,
+    color: validColor,
+  };
+  state.categories.push(newCategory);
+  ui.categoryUiState.creating = false;
+  ui.categoryUiState.editingId = null;
+  ui.categoryUiState.deletingId = null;
+  saveState();
+  hooks.renderAll();
+  hooks.showToast(`Kategori "${newCategory.name}" ditambahkan.`);
+  return newCategory;
+}
+
+export function updateCategory(catId, { name, color }) {
+  const category = state.categories.find((c) => c.id === catId);
+  if (!category) return false;
+  const cleanedName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 24) : '';
+  if (!cleanedName) {
+    hooks.showToast('Nama kategori tidak boleh kosong.', 'warning');
+    return false;
+  }
+  const duplicate = state.categories.some(
+    (c) => c.id !== catId && c.name.toLowerCase() === cleanedName.toLowerCase()
+  );
+  if (duplicate) {
+    hooks.showToast(`Kategori "${cleanedName}" sudah digunakan.`, 'warning');
+    return false;
+  }
+
+  const oldName = category.name;
+  category.name = cleanedName;
+  if (CATEGORY_COLORS.some((c) => c.key === color)) {
+    category.color = color;
+  }
+
+  if (oldName !== cleanedName) {
+    state.tasks.forEach((t) => {
+      if (t.category === oldName) t.category = cleanedName;
+    });
+    if (state.categoryFilter === oldName) state.categoryFilter = cleanedName;
+    if (ui.quickAddDraft.category === oldName) ui.quickAddDraft.category = cleanedName;
+  }
+
+  ui.categoryUiState.editingId = null;
+  saveState();
+  hooks.renderAll();
+  hooks.showToast(`Kategori "${category.name}" diperbarui.`);
+  return true;
+}
+
+export function deleteCategory(catId) {
+  if (state.categories.length <= 1) {
+    hooks.showToast('Minimal harus ada satu kategori aktif.', 'warning');
+    return;
+  }
+  const idx = state.categories.findIndex((c) => c.id === catId);
+  if (idx === -1) return;
+
+  const removed = { ...state.categories[idx] };
+  const fallback =
+    state.categories.find((c) => c.id !== catId && c.name.toLowerCase() === 'umum') ||
+    state.categories.find((c) => c.id !== catId);
+  const fallbackName = fallback ? fallback.name : 'Umum';
+
+  const affectedTaskIds = [];
+  state.tasks.forEach((t) => {
+    if (t.category === removed.name) {
+      t.category = fallbackName;
+      affectedTaskIds.push(t.id);
+    }
+  });
+
+  state.categories.splice(idx, 1);
+  if (state.categoryFilter === removed.name) {
+    state.categoryFilter = 'all';
+  }
+  if (ui.quickAddDraft.category === removed.name) {
+    ui.quickAddDraft.category = getDefaultCategoryName();
+    ui.quickAddDraft.categoryTouched = false;
+  }
+  ui.categoryUiState.deletingId = null;
+
+  saveState();
+  hooks.renderAll();
+
+  const undoId = pushUndoEntry(() => {
+    if (state.categories.some((c) => c.id === removed.id)) return;
+    state.categories.splice(Math.min(idx, state.categories.length), 0, { ...removed });
+    state.tasks.forEach((t) => {
+      if (affectedTaskIds.includes(t.id)) {
+        t.category = removed.name;
+      }
+    });
+    saveState();
+    hooks.renderAll();
+  });
+
+  const movedNote = affectedTaskIds.length > 0 ? ` (${affectedTaskIds.length} tugas dipindah ke ${fallbackName})` : '';
+  hooks.showToast(`Kategori "${removed.name}" dihapus${movedNote}.`, {
+    type: 'info',
+    actionLabel: 'Batalkan',
+    onAction: () => runUndoEntry(undoId),
+  });
+}
+
+// =========================================
+// Clean Onboarding Banner Helpers
+// =========================================
+export function hasStarterData() {
+  if (state.starterBannerDismissed) return false;
+  const hasStarterTasks = state.tasks.some((t) => STARTER_TASK_IDS.includes(t.id));
+  const hasStarterNote = state.quickNotes.some((n) => n.id === STARTER_NOTE_ID);
+  return hasStarterTasks || hasStarterNote;
+}
+
+export function dismissStarterBanner() {
+  state.starterBannerDismissed = true;
+  saveStateSilent();
+  hooks.renderAll();
+}
+
+export function clearStarterData() {
+  const removedTasks = state.tasks
+    .filter((t) => STARTER_TASK_IDS.includes(t.id))
+    .map((t) => ({
+      ...t,
+      subtasks: Array.isArray(t.subtasks) ? t.subtasks.map((s) => ({ ...s })) : [],
+    }));
+  const removedNotes = state.quickNotes
+    .filter((n) => n.id === STARTER_NOTE_ID)
+    .map((n) => ({
+      ...n,
+      checklist: Array.isArray(n.checklist) ? n.checklist.map((c) => ({ ...c })) : [],
+    }));
+
+  state.tasks = state.tasks.filter((t) => !STARTER_TASK_IDS.includes(t.id));
+  state.quickNotes = state.quickNotes.filter((n) => n.id !== STARTER_NOTE_ID);
+  state.starterBannerDismissed = true;
+
+  if (ui.activePeekTaskId && STARTER_TASK_IDS.includes(ui.activePeekTaskId)) {
+    hooks.closePeekDrawer();
+  }
+  STARTER_TASK_IDS.forEach((id) => hooks.clearFocusTaskIfDeleted(id));
+  syncLegacyNotesFromQuickNotes(state);
+  saveState();
+  hooks.renderAll();
+
+  const undoId = pushUndoEntry(() => {
+    removedTasks.forEach((t) => {
+      if (!state.tasks.some((x) => x.id === t.id)) {
+        const restored = { ...t, subtasks: t.subtasks.map((s) => ({ ...s })) };
+        if (restored.status === 'done' || (restored.isPriority && getPriorityCount() >= MAX_PRIORITIES)) {
+          restored.isPriority = false;
+        }
+        state.tasks.push(restored);
+      }
+    });
+    removedNotes.forEach((n) => {
+      if (!state.quickNotes.some((x) => x.id === n.id)) {
+        state.quickNotes.push({ ...n, checklist: n.checklist.map((c) => ({ ...c })) });
+      }
+    });
+    state.starterBannerDismissed = false;
+    syncLegacyNotesFromQuickNotes(state);
+    saveState();
+    hooks.renderAll();
+  });
+
+  hooks.showToast('Data contoh dihapus. Workspace siap dipakai dari nol.', {
+    type: 'info',
+    actionLabel: 'Batalkan',
+    onAction: () => runUndoEntry(undoId),
+  });
+}
+
+// =========================================
 // Task, Subtask & Navigation Mutations
 // =========================================
-export function addTask({ text, category = 'Harian', status = 'todo', dueDate = null, isPriority = false, folderId = null }) {
+export function addTask({
+  text,
+  category = '',
+  status = 'todo',
+  dueDate = null,
+  isPriority = false,
+  folderId = null,
+  recurrence = 'none',
+  notes = '',
+  subtasks = [],
+}) {
   const trimmed = text.trim();
   if (!trimmed) return null;
 
   const validStatus = STATUSES.some((s) => s.key === status) ? status : 'todo';
+  const validRecurrence = RECURRENCE_OPTIONS.some((r) => r.key === recurrence) ? recurrence : 'none';
   const canPin = isPriority && validStatus !== 'done' && getPriorityCount() < MAX_PRIORITIES;
   const resolvedFolderId =
     typeof folderId === 'string' && state.folders.some((f) => f.id === folderId)
@@ -1228,18 +1862,21 @@ export function addTask({ text, category = 'Harian', status = 'todo', dueDate = 
       : state.activeFolderId !== 'all' && state.folders.some((f) => f.id === state.activeFolderId)
         ? state.activeFolderId
         : DEFAULT_FOLDER_ID;
+  const matchedCat = category ? getCategoryByName(category).name : getDefaultCategoryName();
+
   const newTask = {
     id: generateId(),
     text: trimmed,
-    category: CATEGORIES.includes(category) ? category : 'Harian',
+    category: matchedCat,
     status: validStatus,
     folderId: resolvedFolderId,
+    recurrence: validRecurrence,
     dueDate: isValidYMD(dueDate) ? dueDate : null,
     isPriority: canPin,
     archived: false,
     createdAt: Date.now(),
-    notes: '',
-    subtasks: [],
+    notes: typeof notes === 'string' ? notes : '',
+    subtasks: normalizeSubtasks(subtasks),
   };
 
   state.tasks.push(newTask);
@@ -1248,11 +1885,79 @@ export function addTask({ text, category = 'Harian', status = 'todo', dueDate = 
   return newTask;
 }
 
+export function completeRecurringTask(task) {
+  const prevSnapshot = {
+    status: task.status,
+    dueDate: task.dueDate,
+    isPriority: task.isPriority,
+    archived: task.archived,
+    subtasks: Array.isArray(task.subtasks) ? task.subtasks.map((s) => ({ ...s })) : [],
+  };
+
+  const completedCopyId = generateId();
+  const completedCopy = {
+    id: completedCopyId,
+    text: task.text,
+    category: task.category,
+    status: 'done',
+    folderId: task.folderId || DEFAULT_FOLDER_ID,
+    recurrence: 'none',
+    dueDate: task.dueDate || getTodayYMD(),
+    isPriority: false,
+    archived: true,
+    createdAt: Date.now(),
+    notes: typeof task.notes === 'string' ? task.notes : '',
+    subtasks: prevSnapshot.subtasks.map((s) => ({ ...s })),
+  };
+  state.tasks.push(completedCopy);
+
+  const nextDue = getNextRecurrenceDueDate(task.dueDate, task.recurrence);
+  task.dueDate = nextDue;
+  task.status = 'todo';
+  task.archived = false;
+  task.isPriority = false;
+  task.subtasks = Array.isArray(task.subtasks)
+    ? task.subtasks.map((s) => ({ ...s, done: false }))
+    : [];
+
+  saveState();
+  hooks.renderAll();
+
+  const undoId = pushUndoEntry(() => {
+    const copyIdx = state.tasks.findIndex((t) => t.id === completedCopyId);
+    if (copyIdx !== -1) state.tasks.splice(copyIdx, 1);
+    const active = state.tasks.find((t) => t.id === task.id);
+    if (active) {
+      active.status = prevSnapshot.status;
+      active.dueDate = prevSnapshot.dueDate;
+      active.archived = prevSnapshot.archived;
+      active.subtasks = prevSnapshot.subtasks.map((s) => ({ ...s }));
+      active.isPriority = prevSnapshot.isPriority && getPriorityCount() < MAX_PRIORITIES;
+    }
+    saveState();
+    hooks.renderAll();
+  });
+
+  hooks.showToast(
+    `Tugas selesai & dijadwalkan ulang ke ${formatShortDueDate(nextDue)} (${getRecurrenceLabel(task.recurrence)}).`,
+    {
+      type: 'info',
+      actionLabel: 'Batalkan',
+      onAction: () => runUndoEntry(undoId),
+    }
+  );
+  return 'recurring-completed';
+}
+
 export function toggleTaskDone(taskId) {
   const task = state.tasks.find((t) => t.id === taskId);
-  if (!task) return;
+  if (!task) return null;
 
   const nextStatus = task.status === 'done' ? 'todo' : 'done';
+  if (nextStatus === 'done' && task.recurrence && task.recurrence !== 'none' && !task.archived) {
+    return completeRecurringTask(task);
+  }
+
   task.status = nextStatus;
   if (nextStatus === 'done') {
     if (task.isPriority) task.isPriority = false;
@@ -1261,11 +1966,16 @@ export function toggleTaskDone(taskId) {
   }
   saveState();
   hooks.renderAll();
+  return 'updated';
 }
 
 export function updateTaskStatus(taskId, nextStatus) {
   const task = state.tasks.find((t) => t.id === taskId);
-  if (!task || task.status === nextStatus) return;
+  if (!task || task.status === nextStatus) return null;
+
+  if (nextStatus === 'done' && task.recurrence && task.recurrence !== 'none' && !task.archived) {
+    return completeRecurringTask(task);
+  }
 
   task.status = nextStatus;
   if (nextStatus === 'done') {
@@ -1273,15 +1983,28 @@ export function updateTaskStatus(taskId, nextStatus) {
   } else {
     task.archived = false;
   }
+  saveState();
+  hooks.renderAll();
+  return 'updated';
+}
+
+export function updateTaskRecurrence(taskId, nextRecurrence) {
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) return;
+  if (!RECURRENCE_OPTIONS.some((r) => r.key === nextRecurrence) || task.recurrence === nextRecurrence) return;
+
+  task.recurrence = nextRecurrence;
   saveState();
   hooks.renderAll();
 }
 
 export function updateTaskCategory(taskId, nextCategory) {
   const task = state.tasks.find((t) => t.id === taskId);
-  if (!task || task.category === nextCategory) return;
+  if (!task) return;
+  const resolved = getCategoryByName(nextCategory).name;
+  if (task.category === resolved) return;
 
-  task.category = nextCategory;
+  task.category = resolved;
   saveState();
   hooks.renderAll();
 }
@@ -1459,6 +2182,7 @@ export function duplicateTask(taskId) {
     category: source.category,
     status: source.status === 'done' ? 'todo' : source.status,
     folderId: source.folderId || DEFAULT_FOLDER_ID,
+    recurrence: source.recurrence || 'none',
     dueDate: source.dueDate,
     isPriority: false,
     archived: false,

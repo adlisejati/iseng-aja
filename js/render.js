@@ -6,7 +6,9 @@ import {
   COVER_POSITIONS,
   BG_OVERLAY_MIN,
   BG_OVERLAY_MAX,
-  CATEGORIES,
+  CATEGORY_COLORS,
+  RECURRENCE_OPTIONS,
+  BACKUP_REMINDER_DAYS,
   STATUSES,
   DAY_STATUSES,
   COVER_PRESETS,
@@ -32,6 +34,7 @@ import {
   formatShortDueDate,
   getMonthGridCells,
   resolveQuickDueDate,
+  getRecurrenceLabel,
   createCategoryPillContent,
   clampPopoverPosition,
   iconCheck,
@@ -56,6 +59,9 @@ import {
   iconMoreHorizontal,
   iconEdit,
   iconUpload,
+  iconRepeat,
+  iconX,
+  iconTag,
   iconTasksDoc,
   iconNotesDoc,
   createFolderIcon,
@@ -80,6 +86,7 @@ import {
   toggleTaskDone,
   updateTaskStatus,
   updateTaskCategory,
+  updateTaskRecurrence,
   updateTaskDueDate,
   updateFocusDate,
   toggleTaskPin,
@@ -88,6 +95,14 @@ import {
   setPage,
   setView,
   clampBgOverlayOpacity,
+  getDefaultCategoryName,
+  getCategoryByName,
+  getCategoryColorKey,
+  createCategory,
+  updateCategory,
+  deleteCategory,
+  hasStarterData,
+  exportBackup,
 } from './state.js';
 import {
   getFolderById,
@@ -98,8 +113,12 @@ import {
   getFilteredTasks,
   hasActiveDatabaseFilters,
   getActiveFilterDescription,
-  getFolderNoteEntry,
+  getScopedQuickNotes,
+  getPrimaryNoteForFolder,
   getActiveInlineNotesFolderId,
+  flushPendingNotesSave,
+  createQuickNote,
+  updateQuickNoteFolder,
   setActiveFolder,
   createFolder,
   updateFolder,
@@ -239,12 +258,29 @@ export function createStatusPillBtn(task) {
 }
 
 export function createCategoryPillBtn(task) {
+  const color = getCategoryColorKey(task.category);
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = `category-pill category-pill--${task.category.toLowerCase()}`;
+  btn.className = `category-pill category-pill--color-${color}`;
   btn.dataset.action = 'open-category-popover';
   btn.title = 'Ubah kategori';
   btn.appendChild(createCategoryPillContent(task.category));
+  return btn;
+}
+
+export function createRecurrenceBadge(task) {
+  if (!task.recurrence || task.recurrence === 'none') return null;
+  const label = getRecurrenceLabel(task.recurrence);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'recurrence-badge';
+  btn.dataset.action = 'open-recurrence-popover';
+  btn.title = `Tugas berulang (${label}) — klik untuk ubah`;
+  btn.setAttribute('aria-label', btn.title);
+  btn.appendChild(iconRepeat(11));
+  const txt = document.createElement('span');
+  txt.textContent = label;
+  btn.appendChild(txt);
   return btn;
 }
 
@@ -387,6 +423,8 @@ export function createListRow(task, isPriorityFull, options = {}) {
 
   const meta = document.createElement('div');
   meta.className = 'row-meta';
+  const recBadge = createRecurrenceBadge(task);
+  if (recBadge) meta.appendChild(recBadge);
   const subBadge = createSubtaskBadge(task);
   if (subBadge) meta.appendChild(subBadge);
   meta.appendChild(createDueDateBtn(task));
@@ -432,6 +470,9 @@ export function createKanbanCard(task, isPriorityFull) {
   }
   badges.appendChild(createDueDateBtn(task));
 
+  const recBadge = createRecurrenceBadge(task);
+  if (recBadge) badges.appendChild(recBadge);
+
   const subBadge = createSubtaskBadge(task);
   if (subBadge) badges.appendChild(subBadge);
 
@@ -469,7 +510,8 @@ export function createCalendarTaskCard(task) {
   card.appendChild(openBtn);
 
   const dot = document.createElement('span');
-  dot.className = `cal-cat-dot cal-cat-dot--${task.category.toLowerCase()}`;
+  const catColor = getCategoryColorKey(task.category);
+  dot.className = `cal-cat-dot cal-cat-dot--color-${catColor}`;
   dot.title = task.category;
   card.appendChild(dot);
 
@@ -655,16 +697,18 @@ export function renderPageRouting() {
   }
   updateDocumentTitle();
 
-  if (state.activePage === 'notes') {
+  if (state.activePage === 'notes' && dom.notesCardsList) {
     window.requestAnimationFrame(() => {
-      if (!dom.fullNotesEditor.hidden) {
-        autoResizeTextarea(dom.fullNotesEditor, 360);
-      }
-      dom.allFoldersNotesList.querySelectorAll('textarea').forEach((ta) => autoResizeTextarea(ta, 110));
+      dom.notesCardsList.querySelectorAll('.note-card-textarea').forEach((ta) => autoResizeTextarea(ta, 110));
     });
-  } else if (state.activePage === 'tasks') {
-    window.requestAnimationFrame(() => autoResizeTextarea(dom.inlineNotesEditor, 120));
+  } else if (state.activePage === 'tasks' && dom.inlineNotesEditor) {
+    window.requestAnimationFrame(() => autoResizeTextarea(dom.inlineNotesEditor, 110));
   }
+}
+
+export function renderStarterBanner() {
+  if (!dom.starterOnboardingBanner) return;
+  dom.starterOnboardingBanner.hidden = !hasStarterData();
 }
 
 export function renderStatsAndProperties() {
@@ -764,12 +808,12 @@ export function renderDashboardStats() {
   );
 
   dom.dashCatSummary.replaceChildren();
-  CATEGORIES.forEach((cat) => {
+  state.categories.forEach((catObj) => {
+    const cat = catObj.name;
     const catTasks = scoped.filter((t) => t.category === cat);
     const catDone = catTasks.filter((t) => t.status === 'done').length;
     const catIncomplete = catTasks.length - catDone;
     const catPct = catTasks.length === 0 ? 0 : Math.round((catDone / catTasks.length) * 100);
-    const key = cat.toLowerCase();
 
     const item = document.createElement('div');
     item.className = 'dash-cat-item';
@@ -778,7 +822,7 @@ export function renderDashboardStats() {
     top.className = 'dash-cat-top';
 
     const pill = document.createElement('span');
-    pill.className = `category-pill category-pill--${key}`;
+    pill.className = `category-pill category-pill--color-${catObj.color}`;
     pill.appendChild(createCategoryPillContent(cat));
 
     const counts = document.createElement('span');
@@ -791,7 +835,7 @@ export function renderDashboardStats() {
     const track = document.createElement('div');
     track.className = 'dash-cat-track';
     const fill = document.createElement('div');
-    fill.className = `dash-cat-fill cat-bar-fill--${key}`;
+    fill.className = `dash-cat-fill cat-bar-fill--color-${catObj.color}`;
     fill.style.width = `${catPct}%`;
     track.appendChild(fill);
 
@@ -1020,7 +1064,7 @@ export function openCalendarInlineCreator(cellEl, ymd) {
     const text = input.value.trim();
     wrap.remove();
     if (save && text) {
-      const defaultCat = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+      const defaultCat = state.categoryFilter !== 'all' ? state.categoryFilter : getDefaultCategoryName();
       addTask({
         text,
         category: defaultCat,
@@ -1047,13 +1091,263 @@ export function openCalendarInlineCreator(cellEl, ymd) {
 }
 
 // =========================================
-// Notes, Archive & Sidebar Folders
+// Notes (Multi-Card, Pin, Checklist, Convert to Task)
 // =========================================
+export function createNoteChecklistRow(item, noteId) {
+  const li = document.createElement('li');
+  li.className = `note-check-row${item.done ? ' is-completed' : ''}`;
+  li.dataset.noteId = noteId;
+  li.dataset.checkId = item.id;
+
+  const cb = document.createElement('button');
+  cb.type = 'button';
+  cb.className = 'task-checkbox';
+  cb.dataset.noteAction = 'toggle-check';
+  cb.setAttribute('role', 'checkbox');
+  cb.setAttribute('aria-checked', String(item.done));
+  cb.setAttribute('aria-label', item.done ? `Tandai belum selesai: ${item.text}` : `Tandai selesai: ${item.text}`);
+  cb.appendChild(iconCheck(11));
+
+  const span = document.createElement('span');
+  span.className = 'note-check-text';
+  span.textContent = item.text;
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'row-action-btn is-danger note-check-del-btn';
+  delBtn.dataset.noteAction = 'delete-check';
+  delBtn.title = 'Hapus item checklist';
+  delBtn.setAttribute('aria-label', `Hapus item checklist: ${item.text}`);
+  delBtn.appendChild(iconX(12));
+
+  li.appendChild(cb);
+  li.appendChild(span);
+  li.appendChild(delBtn);
+  return li;
+}
+
+export function renderNoteChecklistSection(listEl, slotEl, note, noteIdOverride = null) {
+  if (!listEl || !slotEl) return;
+  const items = note && Array.isArray(note.checklist) ? note.checklist : [];
+  const noteId = note ? note.id : noteIdOverride || '';
+
+  listEl.replaceChildren();
+  items.forEach((item) => {
+    listEl.appendChild(createNoteChecklistRow(item, noteId));
+  });
+
+  if (!slotEl.querySelector('.note-check-inline-input')) {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ghost-row-btn note-check-add-btn';
+    addBtn.dataset.noteAction = 'open-check-input';
+    if (noteId) addBtn.dataset.noteId = noteId;
+    addBtn.appendChild(iconPlus(13));
+    const lbl = document.createElement('span');
+    lbl.textContent = 'Tambah item checklist';
+    addBtn.appendChild(lbl);
+    slotEl.replaceChildren(addBtn);
+  }
+}
+
+export function openNoteChecklistInlineCreator(slotEl, noteIdOrGetter, onCommit) {
+  if (!slotEl) return;
+  const existing = slotEl.querySelector('.note-check-inline-input');
+  if (existing) {
+    existing.focus();
+    return;
+  }
+
+  const row = document.createElement('div');
+  row.className = 'inline-create-row note-check-create-row';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'inline-create-input note-check-inline-input';
+  input.placeholder = 'Ketik item checklist...';
+  input.maxLength = 180;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Tambah item checklist');
+
+  const hint = document.createElement('span');
+  hint.className = 'inline-create-hint mono';
+  hint.textContent = 'Enter';
+
+  row.appendChild(input);
+  row.appendChild(hint);
+  slotEl.replaceChildren(row);
+
+  let finalized = false;
+  function restore() {
+    const resolvedId = typeof noteIdOrGetter === 'function' ? noteIdOrGetter() : noteIdOrGetter;
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ghost-row-btn note-check-add-btn';
+    addBtn.dataset.noteAction = 'open-check-input';
+    if (resolvedId) addBtn.dataset.noteId = resolvedId;
+    addBtn.appendChild(iconPlus(13));
+    const lbl = document.createElement('span');
+    lbl.textContent = 'Tambah item checklist';
+    addBtn.appendChild(lbl);
+    slotEl.replaceChildren(addBtn);
+  }
+
+  function commit(reopenAfter = false) {
+    if (finalized) return;
+    finalized = true;
+    const text = input.value.trim();
+    restore();
+    if (text && typeof onCommit === 'function') {
+      const targetNoteId = typeof noteIdOrGetter === 'function' ? noteIdOrGetter() : noteIdOrGetter;
+      onCommit(targetNoteId, text);
+      if (reopenAfter) {
+        window.requestAnimationFrame(() => {
+          const freshSlot = slotEl.isConnected
+            ? slotEl
+            : dom.notesCardsList?.querySelector(
+                `[data-note-id="${CSS.escape(targetNoteId)}"] .note-check-add-slot`
+              );
+          if (freshSlot) {
+            openNoteChecklistInlineCreator(freshSlot, targetNoteId, onCommit);
+          }
+        });
+      }
+    }
+  }
+
+  function cancel() {
+    if (finalized) return;
+    finalized = true;
+    restore();
+  }
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    }
+  });
+  input.addEventListener('blur', () => commit(false));
+  window.requestAnimationFrame(() => input.focus());
+}
+
+export function buildNoteCardDOM(note) {
+  const folder = getFolderById(note.folderId);
+  const card = document.createElement('article');
+  card.className = `note-card${note.pinned ? ' is-pinned' : ''}`;
+  card.dataset.noteId = note.id;
+
+  const header = document.createElement('div');
+  header.className = 'note-card-header';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'note-card-title-wrap';
+
+  if (state.folders.length > 1) {
+    const folderBtn = document.createElement('button');
+    folderBtn.type = 'button';
+    folderBtn.className = 'folder-pill-btn note-card-folder-btn';
+    folderBtn.dataset.noteAction = 'change-folder';
+    folderBtn.title = `Folder: ${folder.name} (klik untuk pindah)`;
+    folderBtn.appendChild(createFolderDot(folder.color));
+    const fName = document.createElement('span');
+    fName.textContent = folder.name;
+    folderBtn.appendChild(fName);
+    titleWrap.appendChild(folderBtn);
+  }
+
+  const titleInput = document.createElement('input');
+  titleInput.type = 'text';
+  titleInput.className = 'note-card-title-input';
+  titleInput.dataset.noteField = 'title';
+  titleInput.value = note.title || '';
+  titleInput.placeholder = 'Judul catatan (opsional)...';
+  titleInput.maxLength = 80;
+  titleInput.autocomplete = 'off';
+  titleInput.setAttribute('aria-label', 'Judul catatan');
+  titleWrap.appendChild(titleInput);
+
+  const actions = document.createElement('div');
+  actions.className = 'note-card-actions';
+
+  const wc = (note.content || '').trim() ? note.content.trim().split(/\s+/).length : 0;
+  const wcSpan = document.createElement('span');
+  wcSpan.className = 'note-card-wc mono';
+  wcSpan.dataset.noteWordCount = note.id;
+  wcSpan.textContent = `${wc} kata`;
+  actions.appendChild(wcSpan);
+
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = `note-action-btn${note.pinned ? ' is-pinned' : ''}`;
+  pinBtn.dataset.noteAction = 'toggle-pin';
+  pinBtn.setAttribute('aria-pressed', String(Boolean(note.pinned)));
+  pinBtn.title = note.pinned ? 'Lepas sematan catatan' : 'Pin catatan di urutan teratas';
+  pinBtn.setAttribute('aria-label', pinBtn.title);
+  pinBtn.appendChild(iconPin(14));
+  const pinLbl = document.createElement('span');
+  pinLbl.textContent = note.pinned ? 'Disematkan' : 'Pin';
+  pinBtn.appendChild(pinLbl);
+  actions.appendChild(pinBtn);
+
+  const convertBtn = document.createElement('button');
+  convertBtn.type = 'button';
+  convertBtn.className = 'note-action-btn';
+  convertBtn.dataset.noteAction = 'convert-to-task';
+  convertBtn.title = 'Salin catatan & checklist menjadi tugas baru';
+  convertBtn.setAttribute('aria-label', convertBtn.title);
+  convertBtn.appendChild(iconCheckSquare(14));
+  const convLbl = document.createElement('span');
+  convLbl.textContent = 'Jadi Tugas';
+  convertBtn.appendChild(convLbl);
+  actions.appendChild(convertBtn);
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'row-action-btn is-danger note-delete-btn';
+  delBtn.dataset.noteAction = 'delete-note';
+  delBtn.title = 'Hapus catatan';
+  delBtn.setAttribute('aria-label', 'Hapus catatan');
+  delBtn.appendChild(iconTrash(14));
+  actions.appendChild(delBtn);
+
+  header.appendChild(titleWrap);
+  header.appendChild(actions);
+
+  const ta = document.createElement('textarea');
+  ta.className = 'notion-doc-textarea note-card-textarea';
+  ta.dataset.noteEditor = note.id;
+  ta.placeholder = 'Tulis catatan, ide, ringkasan, atau snippet...';
+  ta.setAttribute('aria-label', note.title ? `Isi catatan ${note.title}` : 'Isi catatan');
+  ta.rows = 4;
+  ta.value = note.content || '';
+
+  const checkSection = document.createElement('div');
+  checkSection.className = 'note-checklist-section';
+  const checkList = document.createElement('ul');
+  checkList.className = 'note-checklist';
+  checkList.setAttribute('aria-label', 'Checklist ringan catatan');
+  const checkAddSlot = document.createElement('div');
+  checkAddSlot.className = 'note-check-add-slot';
+
+  renderNoteChecklistSection(checkList, checkAddSlot, note, note.id);
+  checkSection.appendChild(checkList);
+  checkSection.appendChild(checkAddSlot);
+
+  card.appendChild(header);
+  card.appendChild(ta);
+  card.appendChild(checkSection);
+  return card;
+}
+
 export function renderNotes() {
-  const activeFolder = getActiveFolder();
   const inlineFid = getActiveInlineNotesFolderId();
   const inlineFolder = getFolderById(inlineFid);
-  const inlineEntry = getFolderNoteEntry(inlineFid);
+  const inlinePrimary = getPrimaryNoteForFolder(inlineFid);
 
   if (dom.inlineNotesFolderPill) {
     dom.inlineNotesFolderPill.replaceChildren();
@@ -1064,127 +1358,84 @@ export function renderNotes() {
     dom.inlineNotesFolderPill.hidden = state.folders.length <= 1 && state.activeFolderId === 'all';
   }
 
-  if (document.activeElement !== dom.inlineNotesEditor && dom.inlineNotesEditor.value !== inlineEntry.content) {
-    dom.inlineNotesEditor.value = inlineEntry.content;
+  if (dom.inlineNotePinBtn) {
+    const isPinned = Boolean(inlinePrimary && inlinePrimary.pinned);
+    dom.inlineNotePinBtn.classList.toggle('is-pinned', isPinned);
+    dom.inlineNotePinBtn.setAttribute('aria-pressed', String(isPinned));
+    dom.inlineNotePinBtn.title = isPinned ? 'Lepas sematan catatan' : 'Pin catatan ini di urutan atas';
   }
-  autoResizeTextarea(dom.inlineNotesEditor, 120);
 
-  if (activeFolder) {
-    dom.fullNotesEditor.hidden = false;
-    dom.allFoldersNotesList.hidden = true;
-    dom.allFoldersNotesList.replaceChildren();
-
-    const folderEntry = getFolderNoteEntry(activeFolder.id);
-    if (document.activeElement !== dom.fullNotesEditor && dom.fullNotesEditor.value !== folderEntry.content) {
-      dom.fullNotesEditor.value = folderEntry.content;
+  if (dom.inlineNotesEditor) {
+    const nextVal = inlinePrimary ? inlinePrimary.content || '' : '';
+    if (document.activeElement !== dom.inlineNotesEditor && dom.inlineNotesEditor.value !== nextVal) {
+      dom.inlineNotesEditor.value = nextVal;
     }
-    const words = folderEntry.content.trim() ? folderEntry.content.trim().split(/\s+/).length : 0;
-    dom.notesWordCount.textContent = `${words} kata`;
-    dom.notesUpdatedAt.textContent = formatTimeHHMM(folderEntry.updatedAt);
-    autoResizeTextarea(dom.fullNotesEditor, 360);
-    return;
+    autoResizeTextarea(dom.inlineNotesEditor, 110);
   }
 
-  dom.fullNotesEditor.hidden = true;
-  dom.allFoldersNotesList.hidden = false;
+  if (dom.inlineNoteChecklist && dom.inlineNoteCheckAddSlot) {
+    renderNoteChecklistSection(
+      dom.inlineNoteChecklist,
+      dom.inlineNoteCheckAddSlot,
+      inlinePrimary,
+      inlinePrimary ? inlinePrimary.id : ''
+    );
+  }
 
-  const totalWords = state.folders.reduce((acc, f) => {
-    const txt = getFolderNoteEntry(f.id).content.trim();
+  const scopedNotes = getScopedQuickNotes();
+  const totalWords = scopedNotes.reduce((acc, n) => {
+    const txt = (n.content || '').trim();
     return acc + (txt ? txt.split(/\s+/).length : 0);
   }, 0);
-  const latestUpdate = state.folders.reduce((maxTs, f) => {
-    const entry = state.folderNotes[f.id];
-    return entry && entry.updatedAt > maxTs ? entry.updatedAt : maxTs;
-  }, state.notesUpdatedAt || Date.now());
+  const latestUpdate = scopedNotes.reduce((mx, n) => Math.max(mx, n.updatedAt || 0), 0) || Date.now();
+  if (dom.notesWordCount) dom.notesWordCount.textContent = `${totalWords} kata`;
+  if (dom.notesUpdatedAt) dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
 
-  dom.notesWordCount.textContent = `${totalWords} kata`;
-  dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
+  if (!dom.notesCardsList) return;
 
-  const focusedFolderId =
-    document.activeElement &&
-    document.activeElement.dataset &&
-    document.activeElement.dataset.folderNoteEditor;
-  if (focusedFolderId && dom.allFoldersNotesList.contains(document.activeElement)) {
+  const activeEl = document.activeElement;
+  if (
+    activeEl &&
+    dom.notesCardsList.contains(activeEl) &&
+    (activeEl.classList.contains('note-card-textarea') ||
+      activeEl.classList.contains('note-card-title-input') ||
+      activeEl.classList.contains('note-check-inline-input'))
+  ) {
     return;
   }
 
-  dom.allFoldersNotesList.replaceChildren();
-  const foldersWithNotes = state.folders.filter(
-    (f) => f.id === DEFAULT_FOLDER_ID || (state.folderNotes[f.id] && state.folderNotes[f.id].content.trim().length > 0)
-  );
-  const emptyFolders = state.folders.filter((f) => !foldersWithNotes.includes(f));
+  dom.notesCardsList.replaceChildren();
+  if (scopedNotes.length === 0) {
+    const emptyBox = document.createElement('div');
+    emptyBox.className = 'db-empty-state notes-empty-state';
+    const emptyTitle = document.createElement('p');
+    emptyTitle.className = 'db-empty-title';
+    emptyTitle.textContent = 'Belum ada catatan pada folder ini';
+    const emptyDesc = document.createElement('p');
+    emptyDesc.className = 'db-empty-desc';
+    emptyDesc.textContent = 'Buat catatan cepat dengan checklist ringan atau ubah langsung menjadi tugas.';
+    const createBtn = document.createElement('button');
+    createBtn.type = 'button';
+    createBtn.className = 'btn-notion-new';
+    createBtn.dataset.noteAction = 'create-first-note';
+    createBtn.appendChild(iconPlus(14));
+    const cSpan = document.createElement('span');
+    cSpan.textContent = 'Buat Catatan Pertama';
+    createBtn.appendChild(cSpan);
+    emptyBox.appendChild(emptyTitle);
+    emptyBox.appendChild(emptyDesc);
+    emptyBox.appendChild(createBtn);
+    dom.notesCardsList.appendChild(emptyBox);
+    return;
+  }
 
-  foldersWithNotes.forEach((folder) => {
-    const entry = getFolderNoteEntry(folder.id);
-    const card = document.createElement('section');
-    card.className = 'folder-note-card';
-    card.dataset.folderNoteCard = folder.id;
-
-    const header = document.createElement('div');
-    header.className = 'folder-note-card-header';
-
-    const title = document.createElement('div');
-    title.className = 'folder-note-card-title';
-    title.appendChild(createFolderDot(folder.color));
-    title.appendChild(createFolderIcon(folder.icon, 16));
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = folder.name;
-    title.appendChild(nameSpan);
-
-    const meta = document.createElement('div');
-    meta.className = 'folder-note-card-meta';
-    const wc = entry.content.trim() ? entry.content.trim().split(/\s+/).length : 0;
-    const wcSpan = document.createElement('span');
-    wcSpan.className = 'mono';
-    wcSpan.dataset.folderNoteCount = folder.id;
-    wcSpan.textContent = `${wc} kata`;
-    const openBtn = document.createElement('button');
-    openBtn.type = 'button';
-    openBtn.className = 'btn-outline folder-note-open-btn';
-    openBtn.dataset.openFolderId = folder.id;
-    openBtn.textContent = 'Buka Folder';
-    meta.appendChild(wcSpan);
-    meta.appendChild(openBtn);
-
-    header.appendChild(title);
-    header.appendChild(meta);
-
-    const ta = document.createElement('textarea');
-    ta.className = 'notion-doc-textarea folder-note-textarea';
-    ta.dataset.folderNoteEditor = folder.id;
-    ta.placeholder = `Tulis catatan di folder ${folder.name}...`;
-    ta.setAttribute('aria-label', `Catatan folder ${folder.name}`);
-    ta.rows = 4;
-    ta.value = entry.content;
-
-    card.appendChild(header);
-    card.appendChild(ta);
-    dom.allFoldersNotesList.appendChild(card);
-    window.requestAnimationFrame(() => autoResizeTextarea(ta, 110));
+  scopedNotes.forEach((note) => {
+    dom.notesCardsList.appendChild(buildNoteCardDOM(note));
   });
 
-  if (emptyFolders.length > 0) {
-    const bar = document.createElement('div');
-    bar.className = 'empty-folder-notes-bar';
-    const lbl = document.createElement('span');
-    lbl.className = 'empty-folder-notes-label';
-    lbl.textContent = 'Tambah catatan di folder:';
-    bar.appendChild(lbl);
-
-    emptyFolders.forEach((folder) => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'folder-pill-btn';
-      chip.dataset.startFolderNote = folder.id;
-      chip.appendChild(iconPlus(12));
-      chip.appendChild(createFolderDot(folder.color));
-      const sp = document.createElement('span');
-      sp.textContent = folder.name;
-      chip.appendChild(sp);
-      bar.appendChild(chip);
-    });
-    dom.allFoldersNotesList.appendChild(bar);
-  }
+  window.requestAnimationFrame(() => {
+    dom.notesCardsList.querySelectorAll('.note-card-textarea').forEach((ta) => autoResizeTextarea(ta, 110));
+  });
 }
 
 export function renderArchive() {
@@ -1840,22 +2091,22 @@ export function renderProfile() {
   dom.statRatio.textContent = `${total === 0 ? 0 : Math.round((done / total) * 100)}%`;
 
   dom.catBars.replaceChildren();
-  CATEGORIES.forEach((cat) => {
+  state.categories.forEach((catObj) => {
+    const cat = catObj.name;
     const catTasks = state.tasks.filter((t) => t.category === cat);
     const catDone = catTasks.filter((t) => t.status === 'done').length;
-    const key = cat.toLowerCase();
 
     const row = document.createElement('div');
     row.className = 'cat-bar-row';
 
     const pill = document.createElement('span');
-    pill.className = `category-pill category-pill--${key}`;
+    pill.className = `category-pill category-pill--color-${catObj.color}`;
     pill.appendChild(createCategoryPillContent(cat));
 
     const track = document.createElement('div');
     track.className = 'cat-bar-track';
     const fill = document.createElement('div');
-    fill.className = `cat-bar-fill cat-bar-fill--${key}`;
+    fill.className = `cat-bar-fill cat-bar-fill--color-${catObj.color}`;
     fill.style.width = `${total === 0 ? 0 : Math.round((catTasks.length / total) * 100)}%`;
     track.appendChild(fill);
 
@@ -1871,6 +2122,274 @@ export function renderProfile() {
   });
 
   renderProfileAppearance();
+  renderProfileCategories();
+  renderBackupReminder();
+}
+
+export function buildCategoryInlineForm({ initialName = '', initialColor = 'ocean', submitLabel = 'Simpan', onSubmit, onCancel }) {
+  const form = document.createElement('div');
+  form.className = 'cat-inline-form';
+
+  let selectedColor = CATEGORY_COLORS.some((c) => c.key === initialColor) ? initialColor : 'ocean';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'folder-inline-input cat-inline-input';
+  input.placeholder = 'Nama kategori...';
+  input.maxLength = 24;
+  input.value = initialName;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Nama kategori');
+
+  const colorRow = document.createElement('div');
+  colorRow.className = 'folder-color-row';
+  colorRow.setAttribute('role', 'radiogroup');
+  colorRow.setAttribute('aria-label', 'Pilih warna kategori');
+
+  function syncColors() {
+    colorRow.querySelectorAll('.folder-color-choice').forEach((btn) => {
+      const active = btn.dataset.catColorChoice === selectedColor;
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+
+  CATEGORY_COLORS.forEach((col) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'folder-color-choice';
+    btn.dataset.catColorChoice = col.key;
+    btn.title = col.label;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', col.label);
+    const dot = document.createElement('span');
+    dot.className = `cat-color-dot cat-color-dot--${col.key}`;
+    btn.appendChild(dot);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectedColor = col.key;
+      syncColors();
+    });
+    colorRow.appendChild(btn);
+  });
+  syncColors();
+
+  const actions = document.createElement('div');
+  actions.className = 'folder-inline-actions';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn-outline';
+  cancelBtn.textContent = 'Batal';
+  cancelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onCancel();
+  });
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'btn-notion-new';
+  saveBtn.textContent = submitLabel;
+  saveBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onSubmit({ name: input.value, color: selectedColor });
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onSubmit({ name: input.value, color: selectedColor });
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  });
+
+  actions.appendChild(cancelBtn);
+  actions.appendChild(saveBtn);
+
+  form.appendChild(input);
+  form.appendChild(colorRow);
+  form.appendChild(actions);
+
+  window.requestAnimationFrame(() => {
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
+  return form;
+}
+
+export function renderProfileCategories() {
+  if (!dom.profileCategoriesList || !dom.profileCategoryAddSlot) return;
+
+  dom.profileCategoriesList.replaceChildren();
+  const canDelete = state.categories.length > 1;
+  const fallback =
+    state.categories.find((c) => c.name.toLowerCase() === 'umum') || state.categories[0];
+
+  state.categories.forEach((cat) => {
+    if (ui.categoryUiState.editingId === cat.id) {
+      const form = buildCategoryInlineForm({
+        initialName: cat.name,
+        initialColor: cat.color,
+        submitLabel: 'Simpan',
+        onSubmit: (payload) => updateCategory(cat.id, payload),
+        onCancel: () => {
+          ui.categoryUiState.editingId = null;
+          renderProfileCategories();
+        },
+      });
+      dom.profileCategoriesList.appendChild(form);
+      return;
+    }
+
+    if (ui.categoryUiState.deletingId === cat.id) {
+      const confirmBox = document.createElement('div');
+      confirmBox.className = 'folder-delete-confirm';
+      const usedCount = state.tasks.filter((t) => t.category === cat.name).length;
+      const targetFallback =
+        state.categories.find((c) => c.id !== cat.id && c.name.toLowerCase() === 'umum') ||
+        state.categories.find((c) => c.id !== cat.id) ||
+        fallback;
+      const msg = document.createElement('p');
+      msg.className = 'folder-delete-text';
+      msg.textContent =
+        usedCount > 0
+          ? `Hapus kategori "${cat.name}"? ${usedCount} tugas akan dipindah ke "${targetFallback.name}".`
+          : `Hapus kategori "${cat.name}"?`;
+
+      const act = document.createElement('div');
+      act.className = 'folder-delete-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn-outline';
+      cancelBtn.textContent = 'Batal';
+      cancelBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ui.categoryUiState.deletingId = null;
+        renderProfileCategories();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-danger-inline';
+      delBtn.textContent = 'Ya, Hapus';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteCategory(cat.id);
+      });
+
+      act.appendChild(cancelBtn);
+      act.appendChild(delBtn);
+      confirmBox.appendChild(msg);
+      confirmBox.appendChild(act);
+      dom.profileCategoriesList.appendChild(confirmBox);
+      return;
+    }
+
+    const row = document.createElement('div');
+    row.className = 'profile-cat-row';
+    row.dataset.catId = cat.id;
+
+    const left = document.createElement('div');
+    left.className = 'profile-cat-left';
+    const pill = document.createElement('span');
+    pill.className = `category-pill category-pill--color-${cat.color}`;
+    pill.appendChild(createCategoryPillContent(cat.name));
+    const countSpan = document.createElement('span');
+    countSpan.className = 'profile-cat-count mono';
+    const taskCount = state.tasks.filter((t) => t.category === cat.name).length;
+    countSpan.textContent = `${taskCount} tugas`;
+    left.appendChild(pill);
+    left.appendChild(countSpan);
+
+    const actions = document.createElement('div');
+    actions.className = 'profile-cat-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn-outline';
+    editBtn.dataset.catAction = 'edit';
+    editBtn.dataset.catId = cat.id;
+    editBtn.textContent = 'Ubah';
+    actions.appendChild(editBtn);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-outline';
+    deleteBtn.dataset.catAction = 'delete';
+    deleteBtn.dataset.catId = cat.id;
+    deleteBtn.disabled = !canDelete;
+    deleteBtn.title = canDelete ? `Hapus kategori ${cat.name}` : 'Minimal 1 kategori harus tetap ada';
+    deleteBtn.textContent = 'Hapus';
+    actions.appendChild(deleteBtn);
+
+    row.appendChild(left);
+    row.appendChild(actions);
+    dom.profileCategoriesList.appendChild(row);
+  });
+
+  if (ui.categoryUiState.creating) {
+    const form = buildCategoryInlineForm({
+      initialName: '',
+      initialColor: 'ocean',
+      submitLabel: 'Tambah',
+      onSubmit: (payload) => createCategory(payload),
+      onCancel: () => {
+        ui.categoryUiState.creating = false;
+        renderProfileCategories();
+      },
+    });
+    dom.profileCategoryAddSlot.replaceChildren(form);
+  } else {
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ghost-row-btn';
+    addBtn.dataset.catAction = 'open-create';
+    addBtn.appendChild(iconPlus(14));
+    const span = document.createElement('span');
+    span.textContent = 'Tambah Kategori';
+    addBtn.appendChild(span);
+    dom.profileCategoryAddSlot.replaceChildren(addBtn);
+  }
+}
+
+export function renderBackupReminder() {
+  if (!dom.backupReminderBanner) return;
+
+  const hasBackup = typeof state.lastBackupAt === 'number' && Number.isFinite(state.lastBackupAt) && state.lastBackupAt > 0;
+  const ageDays = hasBackup ? Math.floor((Date.now() - state.lastBackupAt) / 86400000) : null;
+  const needsReminder = !hasBackup || ageDays >= BACKUP_REMINDER_DAYS;
+
+  dom.backupReminderBanner.hidden = false;
+  dom.backupReminderBanner.className = `backup-reminder-banner${needsReminder ? ' is-warning' : ''}`;
+  dom.backupReminderBanner.replaceChildren();
+
+  const left = document.createElement('div');
+  left.className = 'backup-reminder-text';
+  left.appendChild(needsReminder ? iconAlertCircle(14) : iconCheckCircle(14));
+
+  const msg = document.createElement('span');
+  if (!hasBackup) {
+    msg.textContent = 'Belum pernah mencadangkan data. Ekspor backup JSON secara berkala agar data lokal Anda tetap aman.';
+  } else if (needsReminder) {
+    msg.textContent = `Backup terakhir ${ageDays} hari lalu (${formatTimeHHMM(state.lastBackupAt)}). Disarankan membuat backup baru.`;
+  } else {
+    msg.textContent = `Backup terakhir: ${formatTimeHHMM(state.lastBackupAt)}`;
+  }
+  left.appendChild(msg);
+  dom.backupReminderBanner.appendChild(left);
+
+  if (needsReminder) {
+    const quickBtn = document.createElement('button');
+    quickBtn.type = 'button';
+    quickBtn.className = 'btn-outline backup-reminder-btn';
+    quickBtn.dataset.action = 'quick-export-backup';
+    quickBtn.textContent = 'Export Sekarang';
+    dom.backupReminderBanner.appendChild(quickBtn);
+  }
 }
 
 // =========================================
@@ -1932,7 +2451,7 @@ export function openInlineCreator(slotEl, config) {
     restoreSlot();
 
     if (text) {
-      const defaultCat = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+      const defaultCat = state.categoryFilter !== 'all' ? state.categoryFilter : getDefaultCategoryName();
       addTask({
         text,
         category: defaultCat,
@@ -2041,11 +2560,34 @@ export function renderQuickAddChips() {
     dom.quickPriorityChip.setAttribute('aria-pressed', String(ui.quickAddDraft.isPriority));
   }
 
-  dom.quickAddChips.querySelectorAll('[data-quick-category]').forEach((btn) => {
-    const active = ui.quickAddDraft.category === btn.dataset.quickCategory;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
+  if (dom.quickCategoryGroup) {
+    dom.quickCategoryGroup.replaceChildren();
+    const resolvedCategory = getCategoryByName(ui.quickAddDraft.category).name;
+    ui.quickAddDraft.category = resolvedCategory;
+    state.categories.forEach((catObj) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = resolvedCategory === catObj.name;
+      btn.className = `quick-chip quick-chip--cat-color-${catObj.color}${active ? ' is-active' : ''}`;
+      btn.dataset.quickCategory = catObj.name;
+      btn.setAttribute('aria-pressed', String(active));
+      const dot = document.createElement('span');
+      dot.className = 'status-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const lbl = document.createElement('span');
+      lbl.textContent = catObj.name;
+      btn.appendChild(dot);
+      btn.appendChild(lbl);
+      dom.quickCategoryGroup.appendChild(btn);
+    });
+  }
+
+  if (dom.quickRecurrenceChip && dom.quickRecurrenceLabel) {
+    const rec = ui.quickAddDraft.recurrence || 'none';
+    dom.quickRecurrenceChip.classList.toggle('is-active', rec !== 'none');
+    dom.quickRecurrenceChip.setAttribute('aria-pressed', String(rec !== 'none'));
+    dom.quickRecurrenceLabel.textContent = rec === 'none' ? 'Sekali' : getRecurrenceLabel(rec);
+  }
 
   if (dom.quickFolderChip && dom.quickFolderDot && dom.quickFolderLabel) {
     const activeFolderId =
@@ -2064,7 +2606,7 @@ export function renderQuickAddChips() {
 export function expandQuickAddBar() {
   if (!dom.quickAddBar) return;
   if (!ui.quickAddDraft.categoryTouched) {
-    ui.quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+    ui.quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : getDefaultCategoryName();
   }
   if (!ui.quickAddDraft.folderTouched) {
     ui.quickAddDraft.folderId = state.activeFolderId !== 'all' ? state.activeFolderId : DEFAULT_FOLDER_ID;
@@ -2105,6 +2647,7 @@ export function submitQuickAddBar() {
     category: ui.quickAddDraft.category,
     status: 'todo',
     folderId: ui.quickAddDraft.folderId,
+    recurrence: ui.quickAddDraft.recurrence || 'none',
     dueDate,
     isPriority: ui.quickAddDraft.isPriority,
   });
@@ -2113,8 +2656,9 @@ export function submitQuickAddBar() {
     dom.quickAddInput.value = '';
     ui.quickAddDraft.duePreset = null;
     ui.quickAddDraft.isPriority = false;
+    ui.quickAddDraft.recurrence = 'none';
     ui.quickAddDraft.categoryTouched = false;
-    ui.quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+    ui.quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : getDefaultCategoryName();
     ui.quickAddDraft.folderTouched = false;
     ui.quickAddDraft.folderId = state.activeFolderId !== 'all' ? state.activeFolderId : DEFAULT_FOLDER_ID;
     renderQuickAddChips();
@@ -2231,8 +2775,17 @@ export function renderPeekDrawer() {
   stTxt.textContent = getStatusLabel(task.status);
   dom.peekStatusBtn.replaceChildren(stDot, stTxt);
 
-  dom.peekCategoryBtn.className = `category-pill category-pill--${task.category.toLowerCase()}`;
+  const peekCatColor = getCategoryColorKey(task.category);
+  dom.peekCategoryBtn.className = `category-pill category-pill--color-${peekCatColor}`;
   dom.peekCategoryBtn.replaceChildren(createCategoryPillContent(task.category));
+
+  if (dom.peekRecurrenceBtn) {
+    const rec = task.recurrence || 'none';
+    dom.peekRecurrenceBtn.className = `recurrence-pill-btn${rec !== 'none' ? ' is-recurring' : ''}`;
+    const recTxt = document.createElement('span');
+    recTxt.textContent = getRecurrenceLabel(rec);
+    dom.peekRecurrenceBtn.replaceChildren(iconRepeat(12), recTxt);
+  }
 
   if (dom.peekFolderBtn) {
     const taskFolder = getTaskFolder(task);
@@ -2386,13 +2939,84 @@ export function refreshOpenMediaPopover() {
   }
 }
 
-export function openPopover({ type, triggerEl, taskId = null, folderId = null }) {
+export function buildPopoverCategoryFooter({ onCreated, triggerEl }) {
+  const divider = document.createElement('div');
+  divider.className = 'popover-divider';
+  dom.popover.appendChild(divider);
+
+  const footerWrap = document.createElement('div');
+  footerWrap.className = 'popover-cat-footer';
+
+  function showMainButtons() {
+    footerWrap.replaceChildren();
+    const newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = 'popover-item';
+    const leftNew = document.createElement('span');
+    leftNew.className = 'popover-item-left';
+    leftNew.appendChild(iconPlus(14));
+    const lblNew = document.createElement('span');
+    lblNew.textContent = 'Kategori Baru';
+    leftNew.appendChild(lblNew);
+    newBtn.appendChild(leftNew);
+    newBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      footerWrap.replaceChildren();
+      const form = buildCategoryInlineForm({
+        initialName: '',
+        initialColor: 'ocean',
+        submitLabel: 'Buat',
+        onSubmit: (payload) => {
+          const created = createCategory(payload);
+          if (created && typeof onCreated === 'function') {
+            onCreated(created);
+          }
+        },
+        onCancel: () => {
+          showMainButtons();
+          positionPopover(triggerEl);
+        },
+      });
+      form.classList.add('popover-cat-inline-form');
+      footerWrap.appendChild(form);
+      positionPopover(triggerEl);
+    });
+
+    const manageBtn = document.createElement('button');
+    manageBtn.type = 'button';
+    manageBtn.className = 'popover-item';
+    const leftManage = document.createElement('span');
+    leftManage.className = 'popover-item-left';
+    leftManage.appendChild(iconTag(14));
+    const lblManage = document.createElement('span');
+    lblManage.textContent = 'Kelola Kategori';
+    leftManage.appendChild(lblManage);
+    manageBtn.appendChild(leftManage);
+    manageBtn.addEventListener('click', () => {
+      closePopover();
+      setPage('profile');
+      window.requestAnimationFrame(() => {
+        if (dom.profileCategoriesSection) {
+          dom.profileCategoriesSection.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
+      });
+    });
+
+    footerWrap.appendChild(newBtn);
+    footerWrap.appendChild(manageBtn);
+  }
+
+  showMainButtons();
+  dom.popover.appendChild(footerWrap);
+}
+
+export function openPopover({ type, triggerEl, taskId = null, folderId = null, noteId = null }) {
   if (ui.activePopover && ui.activePopover.triggerEl === triggerEl && ui.activePopover.type === type) {
     closePopover();
     return;
   }
 
-  ui.activePopover = { type, triggerEl, taskId, folderId };
+  ui.activePopover = { type, triggerEl, taskId, folderId, noteId };
   dom.popover.classList.toggle('notion-popover--datepicker', type === 'datepicker');
   dom.popover.classList.toggle('notion-popover--media', type === 'cover-bg');
   dom.popover.replaceChildren();
@@ -2406,14 +3030,15 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
     heading.textContent = 'Pilih kategori';
     dom.popover.appendChild(heading);
 
-    CATEGORIES.forEach((cat) => {
+    state.categories.forEach((catObj) => {
+      const cat = catObj.name;
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'popover-item';
       item.setAttribute('role', 'menuitem');
 
       const pill = document.createElement('span');
-      pill.className = `category-pill category-pill--${cat.toLowerCase()}`;
+      pill.className = `category-pill category-pill--color-${catObj.color}`;
       pill.appendChild(createCategoryPillContent(cat));
       item.appendChild(pill);
 
@@ -2429,6 +3054,14 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
         closePopover();
       });
       dom.popover.appendChild(item);
+    });
+
+    buildPopoverCategoryFooter({
+      triggerEl,
+      onCreated: (created) => {
+        updateTaskCategory(taskId, created.name);
+        closePopover();
+      },
     });
   } else if (type === 'status') {
     const task = state.tasks.find((t) => t.id === taskId);
@@ -2469,7 +3102,10 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
     heading.textContent = 'Filter kategori';
     dom.popover.appendChild(heading);
 
-    const options = [{ key: 'all', label: 'Semua kategori' }, ...CATEGORIES.map((c) => ({ key: c, label: c }))];
+    const options = [
+      { key: 'all', label: 'Semua kategori', color: null },
+      ...state.categories.map((c) => ({ key: c.name, label: c.name, color: c.color })),
+    ];
     options.forEach((opt) => {
       const item = document.createElement('button');
       item.type = 'button';
@@ -2482,7 +3118,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
         item.appendChild(label);
       } else {
         const pill = document.createElement('span');
-        pill.className = `category-pill category-pill--${opt.key.toLowerCase()}`;
+        pill.className = `category-pill category-pill--color-${opt.color}`;
         pill.appendChild(createCategoryPillContent(opt.label));
         item.appendChild(pill);
       }
@@ -2498,6 +3134,92 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
         state.categoryFilter = opt.key;
         saveStateSilent();
         renderDatabase();
+        closePopover();
+      });
+      dom.popover.appendChild(item);
+    });
+
+    buildPopoverCategoryFooter({
+      triggerEl,
+      onCreated: (created) => {
+        state.categoryFilter = created.name;
+        saveStateSilent();
+        renderDatabase();
+        closePopover();
+      },
+    });
+  } else if (type === 'task-recurrence' || type === 'quick-recurrence') {
+    const task = type === 'task-recurrence' ? state.tasks.find((t) => t.id === taskId) : null;
+    if (type === 'task-recurrence' && !task) return closePopover();
+    const currentKey =
+      type === 'task-recurrence' ? (task.recurrence || 'none') : (ui.quickAddDraft.recurrence || 'none');
+
+    heading.textContent = 'Pengulangan tugas';
+    dom.popover.appendChild(heading);
+
+    RECURRENCE_OPTIONS.forEach((opt) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'popover-item';
+      item.setAttribute('role', 'menuitem');
+
+      const left = document.createElement('span');
+      left.className = 'popover-item-left';
+      left.appendChild(iconRepeat(14));
+      const lbl = document.createElement('span');
+      lbl.textContent = opt.label;
+      left.appendChild(lbl);
+      item.appendChild(left);
+
+      if (currentKey === opt.key) {
+        const checkWrap = document.createElement('span');
+        checkWrap.className = 'popover-check';
+        checkWrap.appendChild(iconCheck(14));
+        item.appendChild(checkWrap);
+      }
+
+      item.addEventListener('click', () => {
+        if (type === 'task-recurrence') {
+          updateTaskRecurrence(taskId, opt.key);
+        } else {
+          ui.quickAddDraft.recurrence = opt.key;
+          renderQuickAddChips();
+        }
+        closePopover();
+      });
+      dom.popover.appendChild(item);
+    });
+  } else if (type === 'note-folder') {
+    const note = state.quickNotes.find((n) => n.id === noteId);
+    if (!note) return closePopover();
+    heading.textContent = 'Pindahkan catatan ke folder';
+    dom.popover.appendChild(heading);
+
+    state.folders.forEach((folder) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'popover-item';
+      item.setAttribute('role', 'menuitem');
+
+      const left = document.createElement('span');
+      left.className = 'popover-item-left';
+      left.appendChild(createFolderDot(folder.color));
+      left.appendChild(createFolderIcon(folder.icon, 14));
+      const txt = document.createElement('span');
+      txt.className = 'cmd-item-title';
+      txt.textContent = folder.name;
+      left.appendChild(txt);
+      item.appendChild(left);
+
+      if (note.folderId === folder.id) {
+        const checkWrap = document.createElement('span');
+        checkWrap.className = 'popover-check';
+        checkWrap.appendChild(iconCheck(14));
+        item.appendChild(checkWrap);
+      }
+
+      item.addEventListener('click', () => {
+        updateQuickNoteFolder(note.id, folder.id);
         closePopover();
       });
       dom.popover.appendChild(item);
@@ -2841,7 +3563,7 @@ export function openPopover({ type, triggerEl, taskId = null, folderId = null })
         const left = document.createElement('span');
         left.className = 'popover-item-left';
         const dot = document.createElement('span');
-        dot.className = `cal-cat-dot cal-cat-dot--${task.category.toLowerCase()}`;
+        dot.className = `cal-cat-dot cal-cat-dot--color-${getCategoryColorKey(task.category)}`;
         dot.style.marginTop = '0';
         const txt = document.createElement('span');
         txt.className = 'cmd-item-title';
@@ -3104,7 +3826,7 @@ export function buildCommandItems(query) {
       run: () => {
         closePeekDrawer();
         state.activePage = 'tasks';
-        addTask({ text: trimmed, category: 'Harian', status: 'todo', isPriority: false });
+        addTask({ text: trimmed, category: getDefaultCategoryName(), status: 'todo', isPriority: false });
       },
     });
   }
@@ -3429,6 +4151,7 @@ export function closeMobileSidebar() {
 export function renderAll() {
   renderShellPreferences();
   renderPageRouting();
+  renderStarterBanner();
   renderSidebarFolders();
   renderStatsAndProperties();
   renderDashboardStats();
