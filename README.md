@@ -7,9 +7,19 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 ## Fitur Utama
 
 - **Notion App Shell**
-  - Sidebar kiri (`240px`, dapat di-collapse/expand) berisi blok profil mini di kiri atas, pemicu pencarian cepat, navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`, `Profil`), dan ringkasan progres mini.
-  - Sticky topbar (`44px`) dengan breadcrumb halaman aktif, indikator auto-save (`Menyimpan...` / `Tersimpan`), serta Theme Switcher dan toggle `Cover` dan `Full Width`.
-  - Cover banner minimalis dengan **5 preset matte editorial** (`Graphite Grid`, `Slate Mist`, `Sage Dots`, `Terracotta Dune`, `Amber Linen`) yang dapat diganti saat hover, judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
+  - Sidebar kiri (`240px`, dapat di-collapse/expand) berisi blok profil mini di kiri atas, pemicu pencarian cepat, navigasi halaman (`Daily Tasks`, `Catatan Kilat`, `Arsip Selesai`, `Profil`), bagian **Folders**, dan ringkasan progres mini.
+  - Sticky topbar (`44px`) dengan breadcrumb halaman & folder aktif, indikator auto-save (`Menyimpan...` / `Tersimpan`), serta Theme Switcher, menu `Cover` (Cover Banner & Background Workspace), dan toggle `Full Width`.
+  - Cover banner minimalis dengan **5 preset matte editorial** (`Graphite Grid`, `Slate Mist`, `Sage Dots`, `Terracotta Dune`, `Amber Linen`) atau gambar kustom unggahan lokal lengkap dengan posisi vertikal fokus (`Atas`, `Tengah`, `Bawah`), judul halaman *inline-editable*, dan blok **Page Properties** (`Tanggal`, `Progres`, `Prioritas`, `Status Hari Ini`).
+- **Custom Workspace Folder (Multi-Folder / Space)**
+  - Bagian `Folders` pada Sidebar kiri dengan tampilan default `Semua Folder`, folder bawaan `Umum` (menjaga kompatibilitas penuh data lama), dan tombol `+ Folder Baru` dengan form inline minimalis.
+  - Setiap folder mendukung pilihan 6 ikon Lucide (`Folder`, `BookOpen`, `Briefcase`, `Code`, `Home`, `Layers`) dan 6 titik warna aksen matte.
+  - Memilih folder menyaring `Daily Tasks`, `Catatan Kilat`, dan `Arsip Selesai` sesuai folder aktif, memperbarui header halaman & breadcrumb Topbar, serta otomatis memasukkan tugas/catatan baru ke folder aktif.
+  - Menu opsi (`...`) pada item folder untuk **Ubah Nama / Ikon / Warna** secara inline atau **Hapus Folder** dengan konfirmasi inline (tugas di dalamnya otomatis dipindah ke `Umum` disertai Undo Toast 5 detik).
+  - Pemilih folder terintegrasi di **Quick-Add Bar**, **Side Peek Drawer**, badge folder pada tampilan List/Board saat mode `Semua Folder`, serta daftar Folder di **Command Palette (`Ctrl + K`)**.
+- **Custom Background & Cover Gambar**
+  - Kontrol **Cover** di Topbar dan bagian `Tampilan` di halaman **Profil** menyediakan unggah gambar lokal (`<input type="file" accept="image/*">`) untuk **Cover Banner** (dengan kontrol posisi vertikal `Atas`, `Tengah`, `Bawah` dan `Reset Cover`) serta **Background Workspace** global.
+  - Dilengkapi slider **Opasitas Overlay** (`55%–95%`, default `82%`) yang mengikuti warna dasar tema aktif (`Warm Dark`, `Midnight Slate`, `Warm Light`) serta tombol 1-klik `Hapus / Reset Background`.
+  - Gambar yang diunggah dikompres otomatis menggunakan HTML5 `<canvas>` (lebar maksimal `1440px`, format WebP/JPEG kualitas `0.78`) sebelum disimpan ke `localStorage`, dilengkapi penanganan aman `QuotaExceededError`.
 - **Sistem Tema & Aksen Warna**
   - **3 Tema:** `Warm Dark`, `Midnight Slate`, dan `Warm Light` yang dapat diganti cepat dari Topbar maupun bagian `Tampilan` di halaman Profil dan tersimpan di `localStorage`.
   - **5 Aksen Warna:** `Ocean Blue`, `Sage Green`, `Warm Amber`, `Terracotta`, dan `Muted Violet`, ditambah progress bar yang otomatis berubah hijau lembut (`#2D9D78`) saat progres mencapai `100%`.
@@ -47,12 +57,12 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
   - Blok profil di sidebar (avatar mini `24px` + nama) dan halaman `Profil` dengan avatar besar (`84px`), nama dan bio *inline-editable*, role/status (`Fokus`, `Santai`, `Sibuk`, `Offline`), lokasi/institusi, serta tautan GitHub, LinkedIn, dan Website (validasi `http://` / `https://`).
   - Foto profil otomatis di-*center crop* dan di-*resize* ke `256x256` JPEG lewat `<canvas>` sebelum disimpan, sehingga ringan di `localStorage`.
   - Ringkasan aktivitas (total tugas selesai, tugas aktif, rasio selesai, dan breakdown per kategori) dihitung otomatis dari data tugas.
-  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` dengan validasi struktur file serta panel konfirmasi inline sebelum menimpa data aktif.
+  - **Backup/Restore JSON:** `Export Backup (.json)` untuk mengunduh seluruh state (termasuk folder, catatan per folder, tugas dengan `folderId`, cover/background kustom, tema, aksen warna, sub-tasks, dan catatan tugas) dan `Import Backup (.json)` dengan validasi struktur file (tetap kompatibel dengan file backup v1/v2 lama) serta panel konfirmasi inline sebelum menimpa data aktif.
   - **Undo Toast:** Notifikasi toast minimalis di pojok kanan bawah (`#252525`, durasi 5 detik) untuk konfirmasi ekspor/impor, validasi tautan, serta tombol `Batalkan` (Undo) saat menghapus tugas atau membersihkan semua tugas selesai di `Arsip Selesai`.
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
 - **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
-  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v2`, strategi **Network-First dengan fallback cache**) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v3`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, serta parameter cache-busting `?v=3` untuk `style.css` dan `app.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
   - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
@@ -68,9 +78,9 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 ## Struktur File
 
-- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), dan ikon SVG inline bergaya Lucide.
-- `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, dan layout responsif desktop/mobile.
-- `app.js` — Manajemen state, event delegation, drag-and-drop, custom popover, registrasi Service Worker, dan persistensi `localStorage`.
+- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=3`), dan ikon SVG inline bergaya Lucide.
+- `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, layer custom background/cover, dan layout responsif desktop/mobile.
+- `app.js` — Manajemen state (multi-folder, custom background/cover + kompresi `<canvas>`), event delegation, drag-and-drop, custom popover, registrasi Service Worker, dan persistensi `localStorage`.
 - `manifest.json` — Konfigurasi Web App Manifest untuk instalasi PWA di Android & Desktop.
 - `sw.js` — Service Worker ringan (Network-First + cache fallback) untuk dukungan offline.
 - `icons/` — Ikon aplikasi PWA (`icon.svg`, `icon-192.png`, `icon-512.png`).

@@ -4,6 +4,33 @@
   const STORAGE_KEY = 'daily_workspace_notion_v2';
   const MAX_PRIORITIES = 3;
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const DEFAULT_FOLDER_ID = 'umum';
+  const MAX_FOLDERS = 50;
+
+  const FOLDER_ICONS = [
+    { key: 'folder', label: 'Folder' },
+    { key: 'book-open', label: 'Buku' },
+    { key: 'briefcase', label: 'Kerja' },
+    { key: 'code', label: 'Kode' },
+    { key: 'home', label: 'Rumah' },
+    { key: 'layers', label: 'Lapisan' },
+  ];
+  const FOLDER_COLORS = [
+    { key: 'slate', label: 'Slate', varName: '--folder-slate' },
+    { key: 'ocean', label: 'Biru', varName: '--folder-ocean' },
+    { key: 'sage', label: 'Hijau', varName: '--folder-sage' },
+    { key: 'amber', label: 'Amber', varName: '--folder-amber' },
+    { key: 'terracotta', label: 'Terakota', varName: '--folder-terracotta' },
+    { key: 'violet', label: 'Ungu', varName: '--folder-violet' },
+  ];
+  const COVER_POSITIONS = [
+    { key: 'top', label: 'Atas' },
+    { key: 'center', label: 'Tengah' },
+    { key: 'bottom', label: 'Bawah' },
+  ];
+  const BG_OVERLAY_MIN = 55;
+  const BG_OVERLAY_MAX = 95;
+  const BG_OVERLAY_DEFAULT = 82;
 
   const CATEGORIES = ['Kuliah', 'Coding', 'Harian'];
   const STATUSES = [
@@ -52,7 +79,12 @@
   const AVATAR_DATA_URL_PATTERN = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
   const MAX_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024;
   const MAX_AVATAR_STORED_CHARS = 300000;
-  const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
+  const MAX_WORKSPACE_IMG_WIDTH = 1440;
+  const MAX_WORKSPACE_IMG_HEIGHT = 2160;
+  const WORKSPACE_IMG_QUALITY = 0.78;
+  const MAX_WORKSPACE_IMG_SOURCE_BYTES = 15 * 1024 * 1024;
+  const MAX_WORKSPACE_IMG_STORED_CHARS = 2200000;
+  const MAX_BACKUP_BYTES = 12 * 1024 * 1024;
   const MAX_BACKUP_TASKS = 5000;
   const TOAST_DURATION_MS = 5000;
   const FOCUS_PRESETS = {
@@ -143,12 +175,20 @@
   let shortcutsPreviousFocus = null;
   let focusPreviousFocus = null;
   let focusAudioCtx = null;
+  let inlineNotesFolderId = DEFAULT_FOLDER_ID;
+  const folderUiState = {
+    creating: false,
+    editingId: null,
+    deletingId: null,
+  };
 
   const quickAddDraft = {
     duePreset: null, // 'today' | 'tomorrow' | 'week' | null
     isPriority: false,
     category: 'Harian',
     categoryTouched: false,
+    folderId: DEFAULT_FOLDER_ID,
+    folderTouched: false,
   };
 
   const focusTimer = {
@@ -193,6 +233,89 @@
       });
     });
     return result.slice(0, MAX_SUBTASKS);
+  }
+
+  function createDefaultFolder() {
+    return {
+      id: DEFAULT_FOLDER_ID,
+      name: 'Umum',
+      icon: 'folder',
+      color: 'slate',
+    };
+  }
+
+  function normalizeFolders(rawFolders) {
+    const validIconKeys = new Set(FOLDER_ICONS.map((i) => i.key));
+    const validColorKeys = new Set(FOLDER_COLORS.map((c) => c.key));
+    const seenIds = new Set();
+    const result = [];
+
+    if (Array.isArray(rawFolders)) {
+      rawFolders.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const id = typeof item.id === 'string' ? item.id.trim().slice(0, 64) : '';
+        if (!id || id === 'all' || seenIds.has(id)) return;
+        const rawName = typeof item.name === 'string' ? item.name.replace(/\s+/g, ' ').trim().slice(0, 32) : '';
+        if (!rawName && id !== DEFAULT_FOLDER_ID) return;
+        seenIds.add(id);
+        result.push({
+          id,
+          name: id === DEFAULT_FOLDER_ID ? (rawName || 'Umum') : rawName,
+          icon: validIconKeys.has(item.icon) ? item.icon : 'folder',
+          color: validColorKeys.has(item.color) ? item.color : 'slate',
+        });
+      });
+    }
+
+    if (!seenIds.has(DEFAULT_FOLDER_ID)) {
+      result.unshift(createDefaultFolder());
+    }
+    return result.slice(0, MAX_FOLDERS);
+  }
+
+  function normalizeFolderNotes(rawFolderNotes, legacyNotes, legacyUpdatedAt, validFolderIds) {
+    const result = {};
+    const fallbackTime = typeof legacyUpdatedAt === 'number' && Number.isFinite(legacyUpdatedAt) ? legacyUpdatedAt : Date.now();
+    if (rawFolderNotes && typeof rawFolderNotes === 'object' && !Array.isArray(rawFolderNotes)) {
+      Object.keys(rawFolderNotes).forEach((fid) => {
+        if (!validFolderIds.has(fid)) return;
+        const entry = rawFolderNotes[fid];
+        if (typeof entry === 'string') {
+          result[fid] = { content: entry, updatedAt: fallbackTime };
+        } else if (entry && typeof entry === 'object') {
+          result[fid] = {
+            content: typeof entry.content === 'string' ? entry.content : '',
+            updatedAt: typeof entry.updatedAt === 'number' && Number.isFinite(entry.updatedAt) ? entry.updatedAt : fallbackTime,
+          };
+        }
+      });
+    }
+
+    if (!result[DEFAULT_FOLDER_ID]) {
+      const legacyContent = typeof legacyNotes === 'string' ? legacyNotes : '';
+      result[DEFAULT_FOLDER_ID] = {
+        content: legacyContent,
+        updatedAt: fallbackTime,
+      };
+    }
+    return result;
+  }
+
+  function normalizeWorkspaceImageDataUrl(value) {
+    if (
+      typeof value === 'string' &&
+      value.length <= MAX_WORKSPACE_IMG_STORED_CHARS &&
+      AVATAR_DATA_URL_PATTERN.test(value)
+    ) {
+      return value;
+    }
+    return null;
+  }
+
+  function clampBgOverlayOpacity(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return BG_OVERLAY_DEFAULT;
+    return Math.max(BG_OVERLAY_MIN, Math.min(BG_OVERLAY_MAX, Math.round(num)));
   }
 
   // =========================================
@@ -270,15 +393,22 @@
     const now = Date.now();
     const today = getTodayYMD();
     const tomorrow = addDaysYMD(today, 1);
+    const starterNotes =
+      'Catatan singkat hari ini:\n- Fokus selesaikan latihan binary tree & graph traversal sebelum malam.\n- Cek ulang penanganan timeout pada endpoint auth setelah refactor selesai.\n- Siapkan daftar pertanyaan untuk sesi asistensi besok pagi.';
     return {
       pageTitle: 'Daily Tasks',
       notesTitle: 'Catatan Kilat',
       focusDate: today,
       activePage: 'tasks',
       activeView: 'list',
+      activeFolderId: 'all',
       categoryFilter: 'all',
       coverVisible: true,
       coverPreset: 1,
+      coverCustomImage: null,
+      coverPosition: 'center',
+      bgCustomImage: null,
+      bgOverlayOpacity: BG_OVERLAY_DEFAULT,
       fullWidth: false,
       sidebarCollapsed: false,
       dayStatus: 'Fokus',
@@ -289,6 +419,10 @@
       statsCollapsed: false,
       focusSoundEnabled: true,
       focusStats: {},
+      folders: [createDefaultFolder()],
+      folderNotes: {
+        [DEFAULT_FOLDER_ID]: { content: starterNotes, updatedAt: now },
+      },
       profile: createDefaultProfile(),
       tasks: [
         {
@@ -296,6 +430,7 @@
           text: 'Review materi Algoritma & Struktur Data untuk kuis besok',
           category: 'Kuliah',
           status: 'in-progress',
+          folderId: DEFAULT_FOLDER_ID,
           dueDate: today,
           isPriority: true,
           archived: false,
@@ -312,6 +447,7 @@
           text: 'Refactor komponen API client dan rapikan error handling',
           category: 'Coding',
           status: 'todo',
+          folderId: DEFAULT_FOLDER_ID,
           dueDate: tomorrow,
           isPriority: false,
           archived: false,
@@ -324,6 +460,7 @@
           text: 'Rapikan meja kerja dan susun jadwal belajar minggu ini',
           category: 'Harian',
           status: 'done',
+          folderId: DEFAULT_FOLDER_ID,
           dueDate: today,
           isPriority: false,
           archived: false,
@@ -332,8 +469,7 @@
           subtasks: [],
         },
       ],
-      notes:
-        'Catatan singkat hari ini:\n- Fokus selesaikan latihan binary tree & graph traversal sebelum malam.\n- Cek ulang penanganan timeout pada endpoint auth setelah refactor selesai.\n- Siapkan daftar pertanyaan untuk sesi asistensi besok pagi.',
+      notes: starterNotes,
       notesUpdatedAt: now,
     };
   }
@@ -348,6 +484,9 @@
     sidebarToggleBtn: document.getElementById('sidebar-toggle-btn'),
     openSearchBtn: document.getElementById('open-search-btn'),
     sidebarPages: document.getElementById('sidebar-pages'),
+    sidebarAddFolderBtn: document.getElementById('sidebar-add-folder-btn'),
+    sidebarFoldersList: document.getElementById('sidebar-folders-list'),
+    sidebarFolderAddSlot: document.getElementById('sidebar-folder-add-slot'),
     sidebarTasksLabel: document.getElementById('sidebar-tasks-label'),
     sidebarTasksCount: document.getElementById('sidebar-tasks-count'),
     sidebarArchiveCount: document.getElementById('sidebar-archive-count'),
@@ -356,6 +495,12 @@
     sidebarPriorityText: document.getElementById('sidebar-priority-text'),
     openShortcutsBtn: document.getElementById('open-shortcuts-btn'),
 
+    workspaceBgLayer: document.getElementById('workspace-bg-layer'),
+    workspaceBgImage: document.getElementById('workspace-bg-image'),
+    workspaceBgScrim: document.getElementById('workspace-bg-scrim'),
+    breadcrumbFolderWrap: document.getElementById('breadcrumb-folder-wrap'),
+    breadcrumbFolderDot: document.getElementById('breadcrumb-folder-dot'),
+    breadcrumbFolder: document.getElementById('breadcrumb-folder'),
     breadcrumbCurrent: document.getElementById('breadcrumb-current'),
     saveStatus: document.getElementById('save-status'),
     focusOpenBtn: document.getElementById('focus-open-btn'),
@@ -375,8 +520,12 @@
     pageNotes: document.getElementById('page-notes'),
     pageArchive: document.getElementById('page-archive'),
 
+    pageIconTasks: document.getElementById('page-icon-tasks'),
     pageTitleTasks: document.getElementById('page-title-tasks'),
+    tasksActiveFolderBar: document.getElementById('tasks-active-folder-bar'),
+    pageIconNotes: document.getElementById('page-icon-notes'),
     pageTitleNotes: document.getElementById('page-title-notes'),
+    notesActiveFolderBar: document.getElementById('notes-active-folder-bar'),
 
     propDateBtn: document.getElementById('prop-date-btn'),
     propDate: document.getElementById('prop-date'),
@@ -432,6 +581,9 @@
     quickAddSubmitBtn: document.getElementById('quick-add-submit-btn'),
     quickAddChips: document.getElementById('quick-add-chips'),
     quickPriorityChip: document.getElementById('quick-priority-chip'),
+    quickFolderChip: document.getElementById('quick-folder-chip'),
+    quickFolderDot: document.getElementById('quick-folder-dot'),
+    quickFolderLabel: document.getElementById('quick-folder-label'),
     dbSearchInput: document.getElementById('db-search-input'),
     dbSearchClear: document.getElementById('db-search-clear'),
     toolbarNewBtn: document.getElementById('toolbar-new-btn'),
@@ -465,8 +617,10 @@
     calGrid: document.getElementById('cal-grid'),
 
     inlineNotesEditor: document.getElementById('inline-notes-editor'),
+    inlineNotesFolderPill: document.getElementById('inline-notes-folder-pill'),
     openFullNotesBtn: document.getElementById('open-full-notes-btn'),
     fullNotesEditor: document.getElementById('full-notes-editor'),
+    allFoldersNotesList: document.getElementById('all-folders-notes-list'),
     notesUpdatedAt: document.getElementById('notes-updated-at'),
     notesWordCount: document.getElementById('notes-word-count'),
 
@@ -488,6 +642,8 @@
     avatarChangeBtn: document.getElementById('avatar-change-btn'),
     avatarRemoveBtn: document.getElementById('avatar-remove-btn'),
     avatarFileInput: document.getElementById('avatar-file-input'),
+    coverFileInput: document.getElementById('cover-file-input'),
+    bgFileInput: document.getElementById('bg-file-input'),
     profileName: document.getElementById('profile-name'),
     profileBio: document.getElementById('profile-bio'),
     profileProps: document.getElementById('profile-props'),
@@ -499,6 +655,8 @@
     catBars: document.getElementById('profile-cat-bars'),
     profileThemeOptions: document.getElementById('profile-theme-options'),
     profileAccentOptions: document.getElementById('profile-accent-options'),
+    profileCoverControls: document.getElementById('profile-cover-controls'),
+    profileBgControls: document.getElementById('profile-bg-controls'),
     exportBackupBtn: document.getElementById('export-backup-btn'),
     importBackupBtn: document.getElementById('import-backup-btn'),
     importFileInput: document.getElementById('import-file-input'),
@@ -517,6 +675,7 @@
     peekTitle: document.getElementById('peek-title'),
     peekStatusBtn: document.getElementById('peek-status-btn'),
     peekCategoryBtn: document.getElementById('peek-category-btn'),
+    peekFolderBtn: document.getElementById('peek-folder-btn'),
     peekDateBtn: document.getElementById('peek-date-btn'),
     peekPriorityToggle: document.getElementById('peek-priority-toggle'),
     peekPriorityNote: document.getElementById('peek-priority-note'),
@@ -571,6 +730,13 @@
         return;
       }
 
+      const folders = normalizeFolders(parsed.folders);
+      const validFolderIds = new Set(folders.map((f) => f.id));
+      const activeFolderId =
+        typeof parsed.activeFolderId === 'string' && validFolderIds.has(parsed.activeFolderId)
+          ? parsed.activeFolderId
+          : 'all';
+
       const validStatusKeys = STATUSES.map((s) => s.key);
       const tasks = Array.isArray(parsed.tasks)
         ? parsed.tasks
@@ -580,6 +746,7 @@
               text: item.text.trim(),
               category: CATEGORIES.includes(item.category) ? item.category : 'Harian',
               status: validStatusKeys.includes(item.status) ? item.status : 'todo',
+              folderId: typeof item.folderId === 'string' && validFolderIds.has(item.folderId) ? item.folderId : DEFAULT_FOLDER_ID,
               dueDate: isValidYMD(item.dueDate) ? item.dueDate : null,
               isPriority: Boolean(item.isPriority),
               archived: (validStatusKeys.includes(item.status) ? item.status : 'todo') === 'done' && Boolean(item.archived),
@@ -600,15 +767,26 @@
         }
       });
 
+      const legacyNotes = typeof parsed.notes === 'string' ? parsed.notes : '';
+      const legacyNotesUpdatedAt = typeof parsed.notesUpdatedAt === 'number' ? parsed.notesUpdatedAt : Date.now();
+      const folderNotes = normalizeFolderNotes(parsed.folderNotes, legacyNotes, legacyNotesUpdatedAt, validFolderIds);
+      const defaultNoteEntry = folderNotes[DEFAULT_FOLDER_ID] || { content: legacyNotes, updatedAt: legacyNotesUpdatedAt };
+      const validCoverPositions = COVER_POSITIONS.map((p) => p.key);
+
       state = {
         pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
         notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
         focusDate: isValidYMD(parsed.focusDate) ? parsed.focusDate : getTodayYMD(),
         activePage: ['tasks', 'notes', 'archive', 'profile'].includes(parsed.activePage) ? parsed.activePage : 'tasks',
         activeView: ['list', 'board', 'calendar'].includes(parsed.activeView) ? parsed.activeView : 'list',
+        activeFolderId,
         categoryFilter: parsed.categoryFilter === 'all' || CATEGORIES.includes(parsed.categoryFilter) ? parsed.categoryFilter : 'all',
         coverVisible: typeof parsed.coverVisible === 'boolean' ? parsed.coverVisible : true,
         coverPreset: [1, 2, 3, 4, 5].includes(parsed.coverPreset) ? parsed.coverPreset : 1,
+        coverCustomImage: normalizeWorkspaceImageDataUrl(parsed.coverCustomImage),
+        coverPosition: validCoverPositions.includes(parsed.coverPosition) ? parsed.coverPosition : 'center',
+        bgCustomImage: normalizeWorkspaceImageDataUrl(parsed.bgCustomImage),
+        bgOverlayOpacity: clampBgOverlayOpacity(parsed.bgOverlayOpacity),
         fullWidth: Boolean(parsed.fullWidth),
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
         dayStatus: DAY_STATUSES.includes(parsed.dayStatus) ? parsed.dayStatus : 'Fokus',
@@ -619,24 +797,35 @@
         statsCollapsed: Boolean(parsed.statsCollapsed),
         focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
         focusStats: normalizeFocusStats(parsed.focusStats),
+        folders,
+        folderNotes,
         profile: normalizeProfile(parsed.profile),
         tasks,
-        notes: typeof parsed.notes === 'string' ? parsed.notes : '',
-        notesUpdatedAt: typeof parsed.notesUpdatedAt === 'number' ? parsed.notesUpdatedAt : Date.now(),
+        notes: defaultNoteEntry.content,
+        notesUpdatedAt: defaultNoteEntry.updatedAt,
       };
     } catch {
       state = createStarterState();
     }
   }
 
-  function saveStateSilent() {
+  function trySaveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      return true;
-    } catch {
-      // Storage may be full or unavailable
-      return false;
+      return { ok: true, quotaExceeded: false };
+    } catch (err) {
+      const isQuota =
+        Boolean(err) &&
+        (err.name === 'QuotaExceededError' ||
+          err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+          err.code === 22 ||
+          err.code === 1014);
+      return { ok: false, quotaExceeded: isQuota };
     }
+  }
+
+  function saveStateSilent() {
+    return trySaveState().ok;
   }
 
   function saveState() {
@@ -921,6 +1110,169 @@
     );
   }
 
+  function iconFolder(size = 16) {
+    return createSvgIcon(
+      [{ tag: 'path', attrs: { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' } }],
+      size
+    );
+  }
+
+  function iconBookOpen(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' } },
+        { tag: 'path', attrs: { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' } },
+      ],
+      size
+    );
+  }
+
+  function iconBriefcase(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'rect', attrs: { x: '2', y: '7', width: '20', height: '14', rx: '2', ry: '2' } },
+        { tag: 'path', attrs: { d: 'M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16' } },
+      ],
+      size
+    );
+  }
+
+  function iconCode(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'polyline', attrs: { points: '16 18 22 12 16 6' } },
+        { tag: 'polyline', attrs: { points: '8 6 2 12 8 18' } },
+      ],
+      size
+    );
+  }
+
+  function iconHome(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' } },
+        { tag: 'polyline', attrs: { points: '9 22 9 12 15 12 15 22' } },
+      ],
+      size
+    );
+  }
+
+  function iconLayers(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'polygon', attrs: { points: '12 2 2 7 12 12 22 7 12 2' } },
+        { tag: 'polyline', attrs: { points: '2 17 12 22 22 17' } },
+        { tag: 'polyline', attrs: { points: '2 12 12 17 22 12' } },
+      ],
+      size
+    );
+  }
+
+  function iconMoreHorizontal(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'circle', attrs: { cx: '12', cy: '12', r: '1' } },
+        { tag: 'circle', attrs: { cx: '19', cy: '12', r: '1' } },
+        { tag: 'circle', attrs: { cx: '5', cy: '12', r: '1' } },
+      ],
+      size
+    );
+  }
+
+  function iconEdit(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7' } },
+        { tag: 'path', attrs: { d: 'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z' } },
+      ],
+      size
+    );
+  }
+
+  function iconUpload(size = 16) {
+    return createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' } },
+        { tag: 'polyline', attrs: { points: '17 8 12 3 7 8' } },
+        { tag: 'line', attrs: { x1: '12', y1: '3', x2: '12', y2: '15' } },
+      ],
+      size
+    );
+  }
+
+  function iconTasksDoc(size = 32) {
+    const svg = createSvgIcon(
+      [
+        { tag: 'rect', attrs: { x: '3', y: '5', width: '18', height: '14', rx: '2' } },
+        { tag: 'path', attrs: { d: 'M9 12l2 2 4-4' } },
+      ],
+      size
+    );
+    svg.setAttribute('class', 'icon page-icon-svg');
+    svg.setAttribute('stroke-width', '1.5');
+    return svg;
+  }
+
+  function iconNotesDoc(size = 32) {
+    const svg = createSvgIcon(
+      [
+        { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' } },
+        { tag: 'polyline', attrs: { points: '14 2 14 8 20 8' } },
+        { tag: 'line', attrs: { x1: '16', y1: '13', x2: '8', y2: '13' } },
+        { tag: 'line', attrs: { x1: '16', y1: '17', x2: '8', y2: '17' } },
+      ],
+      size
+    );
+    svg.setAttribute('class', 'icon page-icon-svg');
+    svg.setAttribute('stroke-width', '1.5');
+    return svg;
+  }
+
+  function createFolderIcon(iconKey, size = 16) {
+    if (iconKey === 'book-open') return iconBookOpen(size);
+    if (iconKey === 'briefcase') return iconBriefcase(size);
+    if (iconKey === 'code') return iconCode(size);
+    if (iconKey === 'home') return iconHome(size);
+    if (iconKey === 'layers') return iconLayers(size);
+    return iconFolder(size);
+  }
+
+  function createFolderDot(colorKey) {
+    const dot = document.createElement('span');
+    const safeColor = FOLDER_COLORS.some((c) => c.key === colorKey) ? colorKey : 'slate';
+    dot.className = `folder-color-dot folder-dot--${safeColor}`;
+    dot.setAttribute('aria-hidden', 'true');
+    return dot;
+  }
+
+  function getFolderById(folderId) {
+    return state.folders.find((f) => f.id === folderId) || state.folders.find((f) => f.id === DEFAULT_FOLDER_ID) || state.folders[0];
+  }
+
+  function getActiveFolder() {
+    if (!state.activeFolderId || state.activeFolderId === 'all') return null;
+    return state.folders.find((f) => f.id === state.activeFolderId) || null;
+  }
+
+  function getTaskFolder(task) {
+    return getFolderById(task && task.folderId);
+  }
+
+  function createTaskFolderTag(task) {
+    const folder = getTaskFolder(task);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'task-folder-tag';
+    btn.dataset.action = 'open-folder-popover';
+    btn.title = `Folder: ${folder.name} (klik untuk pindah)`;
+    btn.appendChild(createFolderDot(folder.color));
+    const lbl = document.createElement('span');
+    lbl.className = 'task-folder-tag-label';
+    lbl.textContent = folder.name;
+    btn.appendChild(lbl);
+    return btn;
+  }
+
   // =========================================
   // Element Builders (XSS-safe textContent)
   // =========================================
@@ -1141,6 +1493,9 @@
       meta.appendChild(archBadge);
     }
     meta.appendChild(createCategoryPillBtn(task));
+    if (state.activeFolderId === 'all' && state.folders.length > 1 && !options.hideFolderTag) {
+      meta.appendChild(createTaskFolderTag(task));
+    }
     meta.appendChild(createActionButtons(task, isPriorityFull, options));
     li.appendChild(meta);
 
@@ -1165,6 +1520,9 @@
     const badges = document.createElement('div');
     badges.className = 'kanban-card-badges';
     badges.appendChild(createCategoryPillBtn(task));
+    if (state.activeFolderId === 'all' && state.folders.length > 1) {
+      badges.appendChild(createTaskFolderTag(task));
+    }
     badges.appendChild(createDueDateBtn(task));
 
     const subBadge = createSubtaskBadge(task);
@@ -1217,17 +1575,29 @@
   // =========================================
   // Filtering, Sorting & Theme
   // =========================================
+  function getScopedTasks() {
+    if (state.activeFolderId === 'all') return state.tasks;
+    return state.tasks.filter((t) => t.folderId === state.activeFolderId);
+  }
+
   function getBaseFilteredTasks() {
     const q = searchQuery.trim().toLowerCase();
-    return state.tasks.filter((task) => {
+    return getScopedTasks().filter((task) => {
       if (task.archived) {
         return false;
       }
       if (state.categoryFilter !== 'all' && task.category !== state.categoryFilter) {
         return false;
       }
-      if (q && !task.text.toLowerCase().includes(q) && !task.category.toLowerCase().includes(q)) {
-        return false;
+      if (q) {
+        const folderName = getTaskFolder(task).name.toLowerCase();
+        if (
+          !task.text.toLowerCase().includes(q) &&
+          !task.category.toLowerCase().includes(q) &&
+          !folderName.includes(q)
+        ) {
+          return false;
+        }
       }
       return true;
     });
@@ -1330,27 +1700,53 @@
     renderProfileAppearance();
   }
 
+  function applyCoverAndBackgroundPreferences() {
+    dom.coverBanner.classList.remove('cover-preset-1', 'cover-preset-2', 'cover-preset-3', 'cover-preset-4', 'cover-preset-5');
+    if (state.coverCustomImage) {
+      dom.coverBanner.classList.add('has-custom-cover');
+      dom.coverBanner.style.backgroundImage = `url("${state.coverCustomImage}")`;
+      dom.coverBanner.style.backgroundPosition = `center ${state.coverPosition || 'center'}`;
+    } else {
+      dom.coverBanner.classList.remove('has-custom-cover');
+      dom.coverBanner.style.backgroundImage = '';
+      dom.coverBanner.style.backgroundPosition = '';
+      dom.coverBanner.classList.add(`cover-preset-${state.coverPreset}`);
+    }
+
+    const hasBg = Boolean(state.bgCustomImage);
+    dom.appShell.classList.toggle('has-custom-bg', hasBg);
+    if (dom.workspaceBgLayer && dom.workspaceBgImage) {
+      dom.workspaceBgLayer.hidden = !hasBg;
+      dom.workspaceBgImage.style.backgroundImage = hasBg ? `url("${state.bgCustomImage}")` : '';
+      const opacityDecimal = (clampBgOverlayOpacity(state.bgOverlayOpacity) / 100).toFixed(2);
+      document.documentElement.style.setProperty('--workspace-bg-opacity', opacityDecimal);
+    }
+  }
+
   function renderShellPreferences() {
     applyThemeAndAccent();
     dom.appShell.classList.toggle('is-sidebar-collapsed', state.sidebarCollapsed);
     dom.appShell.classList.toggle('is-full-width', state.fullWidth);
     dom.appShell.classList.toggle('is-cover-hidden', !state.coverVisible);
 
-    dom.toggleCoverBtn.classList.toggle('is-active', state.coverVisible);
-    dom.toggleCoverBtn.setAttribute('aria-pressed', String(state.coverVisible));
+    dom.toggleCoverBtn.classList.toggle('is-active', state.coverVisible || Boolean(state.bgCustomImage));
 
     dom.toggleWidthBtn.classList.toggle('is-active', state.fullWidth);
     dom.toggleWidthBtn.setAttribute('aria-pressed', String(state.fullWidth));
 
-    dom.coverBanner.classList.remove('cover-preset-1', 'cover-preset-2', 'cover-preset-3', 'cover-preset-4', 'cover-preset-5');
-    dom.coverBanner.classList.add(`cover-preset-${state.coverPreset}`);
+    applyCoverAndBackgroundPreferences();
   }
 
   function getCurrentPageTitle() {
-    if (state.activePage === 'notes') return state.notesTitle;
-    if (state.activePage === 'archive') return 'Arsip Selesai';
+    const activeFolder = getActiveFolder();
+    if (state.activePage === 'notes') {
+      return activeFolder ? `${state.notesTitle} · ${activeFolder.name}` : state.notesTitle;
+    }
+    if (state.activePage === 'archive') {
+      return activeFolder ? `Arsip Selesai · ${activeFolder.name}` : 'Arsip Selesai';
+    }
     if (state.activePage === 'profile') return 'Profil';
-    return state.pageTitle;
+    return activeFolder ? `${state.pageTitle} · ${activeFolder.name}` : state.pageTitle;
   }
 
   function updateDocumentTitle() {
@@ -1362,6 +1758,33 @@
     } else {
       document.title = `${pageTitle} — Daily Workspace`;
     }
+  }
+
+  function renderActiveFolderBanner(barEl, activeFolder) {
+    if (!barEl) return;
+    if (!activeFolder) {
+      barEl.hidden = true;
+      barEl.replaceChildren();
+      return;
+    }
+
+    barEl.hidden = false;
+    const chip = document.createElement('span');
+    chip.className = 'active-folder-chip';
+    chip.appendChild(createFolderDot(activeFolder.color));
+    chip.appendChild(createFolderIcon(activeFolder.icon, 14));
+    const chipName = document.createElement('span');
+    chipName.textContent = activeFolder.name;
+    chip.appendChild(chipName);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'active-folder-reset-btn';
+    resetBtn.dataset.action = 'show-all-folders';
+    resetBtn.textContent = 'Semua Folder';
+    resetBtn.title = 'Tampilkan tugas dan catatan dari semua folder';
+
+    barEl.replaceChildren(chip, resetBtn);
   }
 
   function renderPageRouting() {
@@ -1376,51 +1799,116 @@
       }
     });
 
-    if (document.activeElement !== dom.pageTitleTasks) {
-      dom.pageTitleTasks.textContent = state.pageTitle;
+    const activeFolder = getActiveFolder();
+    const isFolderScoped = Boolean(activeFolder) && (state.activePage === 'tasks' || state.activePage === 'notes' || state.activePage === 'archive');
+
+    if (dom.breadcrumbFolderWrap) {
+      if (isFolderScoped && activeFolder) {
+        dom.breadcrumbFolderWrap.hidden = false;
+        dom.breadcrumbFolderDot.className = `folder-color-dot folder-dot--${activeFolder.color}`;
+        dom.breadcrumbFolder.textContent = activeFolder.name;
+      } else {
+        dom.breadcrumbFolderWrap.hidden = true;
+      }
     }
-    if (document.activeElement !== dom.pageTitleNotes) {
-      dom.pageTitleNotes.textContent = state.notesTitle;
+
+    if (activeFolder) {
+      dom.pageTitleTasks.contentEditable = 'false';
+      dom.pageTitleTasks.textContent = `${state.pageTitle} · ${activeFolder.name}`;
+      if (dom.pageIconTasks) {
+        const iconSvg = createFolderIcon(activeFolder.icon, 32);
+        iconSvg.setAttribute('class', 'icon page-icon-svg');
+        iconSvg.setAttribute('stroke-width', '1.5');
+        dom.pageIconTasks.replaceChildren(iconSvg);
+      }
+    } else {
+      dom.pageTitleTasks.contentEditable = 'true';
+      if (document.activeElement !== dom.pageTitleTasks) {
+        dom.pageTitleTasks.textContent = state.pageTitle;
+      }
+      if (dom.pageIconTasks) {
+        dom.pageIconTasks.replaceChildren(iconTasksDoc(32));
+      }
     }
+    renderActiveFolderBanner(dom.tasksActiveFolderBar, activeFolder);
+
+    if (activeFolder) {
+      dom.pageTitleNotes.contentEditable = 'false';
+      dom.pageTitleNotes.textContent = `${state.notesTitle} · ${activeFolder.name}`;
+      if (dom.pageIconNotes) {
+        const iconSvg = createFolderIcon(activeFolder.icon, 32);
+        iconSvg.setAttribute('class', 'icon page-icon-svg');
+        iconSvg.setAttribute('stroke-width', '1.5');
+        dom.pageIconNotes.replaceChildren(iconSvg);
+      }
+    } else {
+      dom.pageTitleNotes.contentEditable = 'true';
+      if (document.activeElement !== dom.pageTitleNotes) {
+        dom.pageTitleNotes.textContent = state.notesTitle;
+      }
+      if (dom.pageIconNotes) {
+        dom.pageIconNotes.replaceChildren(iconNotesDoc(32));
+      }
+    }
+    renderActiveFolderBanner(dom.notesActiveFolderBar, activeFolder);
+
     dom.sidebarTasksLabel.textContent = state.pageTitle;
 
-    const currentTitle = getCurrentPageTitle();
-    dom.breadcrumbCurrent.textContent = currentTitle;
+    if (state.activePage === 'notes') {
+      dom.breadcrumbCurrent.textContent = state.notesTitle;
+    } else if (state.activePage === 'archive') {
+      dom.breadcrumbCurrent.textContent = 'Arsip Selesai';
+    } else if (state.activePage === 'profile') {
+      dom.breadcrumbCurrent.textContent = 'Profil';
+    } else {
+      dom.breadcrumbCurrent.textContent = state.pageTitle;
+    }
     updateDocumentTitle();
 
     if (state.activePage === 'notes') {
-      window.requestAnimationFrame(() => autoResizeTextarea(dom.fullNotesEditor, 360));
+      window.requestAnimationFrame(() => {
+        if (!dom.fullNotesEditor.hidden) {
+          autoResizeTextarea(dom.fullNotesEditor, 360);
+        }
+        dom.allFoldersNotesList.querySelectorAll('textarea').forEach((ta) => autoResizeTextarea(ta, 110));
+      });
     } else if (state.activePage === 'tasks') {
       window.requestAnimationFrame(() => autoResizeTextarea(dom.inlineNotesEditor, 120));
     }
   }
 
   function renderStatsAndProperties() {
-    const total = state.tasks.length;
-    const done = state.tasks.filter((t) => t.status === 'done').length;
-    const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+    const globalTotal = state.tasks.length;
+    const globalDone = state.tasks.filter((t) => t.status === 'done').length;
+    const globalPercent = globalTotal === 0 ? 0 : Math.round((globalDone / globalTotal) * 100);
     const pCount = getPriorityCount();
     const isFull = pCount >= MAX_PRIORITIES;
 
-    // Sidebar summary
-    const isAllDone = total > 0 && percent === 100;
+    // Sidebar summary (global)
+    const isAllGlobalDone = globalTotal > 0 && globalPercent === 100;
     const unarchivedCount = state.tasks.filter((t) => !t.archived).length;
     dom.sidebarTasksCount.textContent = String(unarchivedCount);
-    dom.sidebarArchiveCount.textContent = String(done);
-    dom.sidebarProgressText.textContent = `${done}/${total}`;
-    dom.sidebarProgressFill.style.width = `${percent}%`;
-    dom.sidebarProgressFill.classList.toggle('is-complete', isAllDone);
+    dom.sidebarArchiveCount.textContent = String(globalDone);
+    dom.sidebarProgressText.textContent = `${globalDone}/${globalTotal}`;
+    dom.sidebarProgressFill.style.width = `${globalPercent}%`;
+    dom.sidebarProgressFill.classList.toggle('is-complete', isAllGlobalDone);
     dom.sidebarPriorityText.textContent = `${pCount}/${MAX_PRIORITIES}`;
 
-    // Page Properties
+    // Page Properties (scoped to active folder)
+    const scoped = getScopedTasks();
+    const scopedTotal = scoped.length;
+    const scopedDone = scoped.filter((t) => t.status === 'done').length;
+    const scopedPercent = scopedTotal === 0 ? 0 : Math.round((scopedDone / scopedTotal) * 100);
+    const isScopedAllDone = scopedTotal > 0 && scopedPercent === 100;
+
     const focusYMD = isValidYMD(state.focusDate) ? state.focusDate : getTodayYMD();
     dom.propDate.textContent = formatIndonesianDate(parseYMD(focusYMD));
     dom.propDate.dateTime = focusYMD;
 
-    dom.propProgressFill.style.width = `${percent}%`;
-    dom.propProgressFill.classList.toggle('is-complete', isAllDone);
-    dom.propProgressTrack.setAttribute('aria-valuenow', String(percent));
-    dom.propProgressLabel.textContent = `${percent}% (${done}/${total})`;
+    dom.propProgressFill.style.width = `${scopedPercent}%`;
+    dom.propProgressFill.classList.toggle('is-complete', isScopedAllDone);
+    dom.propProgressTrack.setAttribute('aria-valuenow', String(scopedPercent));
+    dom.propProgressLabel.textContent = `${scopedPercent}% (${scopedDone}/${scopedTotal})`;
 
     dom.propPriorityQuota.textContent = `${pCount}/${MAX_PRIORITIES}`;
     dom.propPriorityQuota.classList.toggle('is-full', isFull);
@@ -1450,13 +1938,14 @@
     dom.statsPanelToggle.setAttribute('aria-expanded', String(!collapsed));
     dom.statsPanelBody.hidden = collapsed;
 
-    const total = state.tasks.length;
-    const doneCount = state.tasks.filter((t) => t.status === 'done').length;
-    const inProgressCount = state.tasks.filter((t) => t.status === 'in-progress').length;
-    const todoCount = state.tasks.filter((t) => t.status === 'todo').length;
+    const scoped = getScopedTasks();
+    const total = scoped.length;
+    const doneCount = scoped.filter((t) => t.status === 'done').length;
+    const inProgressCount = scoped.filter((t) => t.status === 'in-progress').length;
+    const todoCount = scoped.filter((t) => t.status === 'todo').length;
     const incompleteCount = todoCount + inProgressCount;
     const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
-    const overdueCount = state.tasks.filter(isTaskOverdue).length;
+    const overdueCount = scoped.filter(isTaskOverdue).length;
     const todayFocus = getTodayFocusStats();
 
     dom.statsCollapsedSummary.textContent = `${percent}% selesai · ${todayFocus.minutes} mnt fokus`;
@@ -1498,7 +1987,7 @@
 
     dom.dashCatSummary.replaceChildren();
     CATEGORIES.forEach((cat) => {
-      const catTasks = state.tasks.filter((t) => t.category === cat);
+      const catTasks = scoped.filter((t) => t.category === cat);
       const catDone = catTasks.filter((t) => t.status === 'done').length;
       const catIncomplete = catTasks.length - catDone;
       const catPct = catTasks.length === 0 ? 0 : Math.round((catDone / catTasks.length) * 100);
@@ -1535,7 +2024,7 @@
   }
 
   function renderPriorityCallout() {
-    const priorityTasks = state.tasks.filter((t) => t.isPriority);
+    const priorityTasks = getScopedTasks().filter((t) => t.isPriority);
     const isFull = priorityTasks.length >= MAX_PRIORITIES;
 
     dom.priorityList.replaceChildren();
@@ -1598,11 +2087,12 @@
       chip.setAttribute('aria-pressed', String(active));
     });
 
-    const totalOverdue = state.tasks.filter(isTaskOverdue).length;
+    const scoped = getScopedTasks();
+    const totalOverdue = scoped.filter(isTaskOverdue).length;
     dom.overdueIndicator.hidden = totalOverdue === 0;
     dom.overdueIndicatorText.textContent = `${totalOverdue} tugas terlambat`;
 
-    const unarchivedDoneCount = state.tasks.filter((t) => t.status === 'done' && !t.archived).length;
+    const unarchivedDoneCount = scoped.filter((t) => t.status === 'done' && !t.archived).length;
     const showArchiveBtn =
       unarchivedDoneCount > 0 && (state.activeView === 'list' || state.activeView === 'board');
     if (dom.archiveDoneBtn) {
@@ -1616,9 +2106,12 @@
     const disableDrag = state.sortMode !== 'manual';
     const filtersActive = hasActiveDatabaseFilters();
     const isEmpty = filtered.length === 0;
+    const activeFolder = getActiveFolder();
     const filterDesc = filtersActive
       ? getActiveFilterDescription()
-      : 'Klik tombol New atau tekan N untuk menambahkan tugas pertama.';
+      : activeFolder
+        ? `Folder "${activeFolder.name}" belum memiliki kegiatan. Klik New atau tekan N untuk menambahkan.`
+        : 'Klik tombol New atau tekan N untuk menambahkan tugas pertama.';
 
     // Render List View
     dom.dbTaskList.classList.toggle('is-sorted', disableDrag);
@@ -1780,24 +2273,169 @@
     window.requestAnimationFrame(() => input.focus());
   }
 
+  function getFolderNoteEntry(folderId) {
+    const targetId = state.folders.some((f) => f.id === folderId) ? folderId : DEFAULT_FOLDER_ID;
+    if (!state.folderNotes || typeof state.folderNotes !== 'object') {
+      state.folderNotes = {};
+    }
+    if (!state.folderNotes[targetId]) {
+      state.folderNotes[targetId] = { content: '', updatedAt: Date.now() };
+    }
+    return state.folderNotes[targetId];
+  }
+
+  function getActiveInlineNotesFolderId() {
+    if (state.activeFolderId !== 'all' && state.folders.some((f) => f.id === state.activeFolderId)) {
+      return state.activeFolderId;
+    }
+    if (!state.folders.some((f) => f.id === inlineNotesFolderId)) {
+      inlineNotesFolderId = DEFAULT_FOLDER_ID;
+    }
+    return inlineNotesFolderId;
+  }
+
   function renderNotes() {
-    if (dom.inlineNotesEditor.value !== state.notes) {
-      dom.inlineNotesEditor.value = state.notes;
-    }
-    if (dom.fullNotesEditor.value !== state.notes) {
-      dom.fullNotesEditor.value = state.notes;
+    const activeFolder = getActiveFolder();
+    const inlineFid = getActiveInlineNotesFolderId();
+    const inlineFolder = getFolderById(inlineFid);
+    const inlineEntry = getFolderNoteEntry(inlineFid);
+
+    if (dom.inlineNotesFolderPill) {
+      dom.inlineNotesFolderPill.replaceChildren();
+      dom.inlineNotesFolderPill.appendChild(createFolderDot(inlineFolder.color));
+      const lbl = document.createElement('span');
+      lbl.textContent = inlineFolder.name;
+      dom.inlineNotesFolderPill.appendChild(lbl);
+      dom.inlineNotesFolderPill.hidden = state.folders.length <= 1 && state.activeFolderId === 'all';
     }
 
-    const words = state.notes.trim() ? state.notes.trim().split(/\s+/).length : 0;
-    dom.notesWordCount.textContent = `${words} kata`;
-    dom.notesUpdatedAt.textContent = formatTimeHHMM(state.notesUpdatedAt);
-
+    if (document.activeElement !== dom.inlineNotesEditor && dom.inlineNotesEditor.value !== inlineEntry.content) {
+      dom.inlineNotesEditor.value = inlineEntry.content;
+    }
     autoResizeTextarea(dom.inlineNotesEditor, 120);
-    autoResizeTextarea(dom.fullNotesEditor, 360);
+
+    if (activeFolder) {
+      dom.fullNotesEditor.hidden = false;
+      dom.allFoldersNotesList.hidden = true;
+      dom.allFoldersNotesList.replaceChildren();
+
+      const folderEntry = getFolderNoteEntry(activeFolder.id);
+      if (document.activeElement !== dom.fullNotesEditor && dom.fullNotesEditor.value !== folderEntry.content) {
+        dom.fullNotesEditor.value = folderEntry.content;
+      }
+      const words = folderEntry.content.trim() ? folderEntry.content.trim().split(/\s+/).length : 0;
+      dom.notesWordCount.textContent = `${words} kata`;
+      dom.notesUpdatedAt.textContent = formatTimeHHMM(folderEntry.updatedAt);
+      autoResizeTextarea(dom.fullNotesEditor, 360);
+      return;
+    }
+
+    // "Semua Folder" view on Catatan Kilat
+    dom.fullNotesEditor.hidden = true;
+    dom.allFoldersNotesList.hidden = false;
+
+    const totalWords = state.folders.reduce((acc, f) => {
+      const txt = getFolderNoteEntry(f.id).content.trim();
+      return acc + (txt ? txt.split(/\s+/).length : 0);
+    }, 0);
+    const latestUpdate = state.folders.reduce((maxTs, f) => {
+      const entry = state.folderNotes[f.id];
+      return entry && entry.updatedAt > maxTs ? entry.updatedAt : maxTs;
+    }, state.notesUpdatedAt || Date.now());
+
+    dom.notesWordCount.textContent = `${totalWords} kata`;
+    dom.notesUpdatedAt.textContent = formatTimeHHMM(latestUpdate);
+
+    // Preserve active textarea focus if user is currently typing inside allFoldersNotesList
+    const focusedFolderId =
+      document.activeElement &&
+      document.activeElement.dataset &&
+      document.activeElement.dataset.folderNoteEditor;
+    if (focusedFolderId && dom.allFoldersNotesList.contains(document.activeElement)) {
+      return;
+    }
+
+    dom.allFoldersNotesList.replaceChildren();
+    const foldersWithNotes = state.folders.filter(
+      (f) => f.id === DEFAULT_FOLDER_ID || (state.folderNotes[f.id] && state.folderNotes[f.id].content.trim().length > 0)
+    );
+    const emptyFolders = state.folders.filter((f) => !foldersWithNotes.includes(f));
+
+    foldersWithNotes.forEach((folder) => {
+      const entry = getFolderNoteEntry(folder.id);
+      const card = document.createElement('section');
+      card.className = 'folder-note-card';
+      card.dataset.folderNoteCard = folder.id;
+
+      const header = document.createElement('div');
+      header.className = 'folder-note-card-header';
+
+      const title = document.createElement('div');
+      title.className = 'folder-note-card-title';
+      title.appendChild(createFolderDot(folder.color));
+      title.appendChild(createFolderIcon(folder.icon, 16));
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = folder.name;
+      title.appendChild(nameSpan);
+
+      const meta = document.createElement('div');
+      meta.className = 'folder-note-card-meta';
+      const wc = entry.content.trim() ? entry.content.trim().split(/\s+/).length : 0;
+      const wcSpan = document.createElement('span');
+      wcSpan.className = 'mono';
+      wcSpan.dataset.folderNoteCount = folder.id;
+      wcSpan.textContent = `${wc} kata`;
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn-outline folder-note-open-btn';
+      openBtn.dataset.openFolderId = folder.id;
+      openBtn.textContent = 'Buka Folder';
+      meta.appendChild(wcSpan);
+      meta.appendChild(openBtn);
+
+      header.appendChild(title);
+      header.appendChild(meta);
+
+      const ta = document.createElement('textarea');
+      ta.className = 'notion-doc-textarea folder-note-textarea';
+      ta.dataset.folderNoteEditor = folder.id;
+      ta.placeholder = `Tulis catatan di folder ${folder.name}...`;
+      ta.setAttribute('aria-label', `Catatan folder ${folder.name}`);
+      ta.rows = 4;
+      ta.value = entry.content;
+
+      card.appendChild(header);
+      card.appendChild(ta);
+      dom.allFoldersNotesList.appendChild(card);
+      window.requestAnimationFrame(() => autoResizeTextarea(ta, 110));
+    });
+
+    if (emptyFolders.length > 0) {
+      const bar = document.createElement('div');
+      bar.className = 'empty-folder-notes-bar';
+      const lbl = document.createElement('span');
+      lbl.className = 'empty-folder-notes-label';
+      lbl.textContent = 'Tambah catatan di folder:';
+      bar.appendChild(lbl);
+
+      emptyFolders.forEach((folder) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'folder-pill-btn';
+        chip.dataset.startFolderNote = folder.id;
+        chip.appendChild(iconPlus(12));
+        chip.appendChild(createFolderDot(folder.color));
+        const sp = document.createElement('span');
+        sp.textContent = folder.name;
+        chip.appendChild(sp);
+        bar.appendChild(chip);
+      });
+      dom.allFoldersNotesList.appendChild(bar);
+    }
   }
 
   function renderArchive() {
-    const doneTasks = state.tasks.filter((t) => t.status === 'done');
+    const doneTasks = getScopedTasks().filter((t) => t.status === 'done');
     const isPriorityFull = getPriorityCount() >= MAX_PRIORITIES;
 
     dom.archiveSummary.textContent = `${doneTasks.length} tugas selesai`;
@@ -1818,9 +2456,308 @@
     dom.archiveEmpty.hidden = doneTasks.length > 0;
   }
 
+  function buildFolderInlineForm({ initialName, initialIcon, initialColor, submitLabel, onSubmit, onCancel }) {
+    const form = document.createElement('div');
+    form.className = 'folder-inline-form';
+
+    let selectedIcon = FOLDER_ICONS.some((i) => i.key === initialIcon) ? initialIcon : 'folder';
+    let selectedColor = FOLDER_COLORS.some((c) => c.key === initialColor) ? initialColor : 'ocean';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'folder-inline-input';
+    input.placeholder = 'Nama folder...';
+    input.maxLength = 32;
+    input.value = initialName || '';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Nama folder');
+
+    const pickerRow = document.createElement('div');
+    pickerRow.className = 'folder-picker-row';
+
+    const iconGrid = document.createElement('div');
+    iconGrid.className = 'folder-icon-grid';
+    iconGrid.setAttribute('role', 'radiogroup');
+    iconGrid.setAttribute('aria-label', 'Pilih ikon folder');
+
+    function syncIconButtons() {
+      iconGrid.querySelectorAll('.folder-icon-choice').forEach((btn) => {
+        const active = btn.dataset.iconChoice === selectedIcon;
+        btn.classList.toggle('is-selected', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+
+    FOLDER_ICONS.forEach((ic) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'folder-icon-choice';
+      btn.dataset.iconChoice = ic.key;
+      btn.title = ic.label;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-label', ic.label);
+      btn.appendChild(createFolderIcon(ic.key, 14));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedIcon = ic.key;
+        syncIconButtons();
+      });
+      iconGrid.appendChild(btn);
+    });
+    syncIconButtons();
+
+    const colorRow = document.createElement('div');
+    colorRow.className = 'folder-color-row';
+    colorRow.setAttribute('role', 'radiogroup');
+    colorRow.setAttribute('aria-label', 'Pilih warna folder');
+
+    function syncColorButtons() {
+      colorRow.querySelectorAll('.folder-color-choice').forEach((btn) => {
+        const active = btn.dataset.colorChoice === selectedColor;
+        btn.classList.toggle('is-selected', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+    }
+
+    FOLDER_COLORS.forEach((col) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'folder-color-choice';
+      btn.dataset.colorChoice = col.key;
+      btn.title = col.label;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-label', col.label);
+      btn.appendChild(createFolderDot(col.key));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedColor = col.key;
+        syncColorButtons();
+      });
+      colorRow.appendChild(btn);
+    });
+    syncColorButtons();
+
+    pickerRow.appendChild(iconGrid);
+    pickerRow.appendChild(colorRow);
+
+    const actions = document.createElement('div');
+    actions.className = 'folder-inline-actions';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn-outline';
+    cancelBtn.textContent = 'Batal';
+    cancelBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onCancel();
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn-notion-new';
+    saveBtn.textContent = submitLabel || 'Simpan';
+    saveBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onSubmit({
+        name: input.value,
+        icon: selectedIcon,
+        color: selectedColor,
+      });
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onSubmit({
+          name: input.value,
+          icon: selectedIcon,
+          color: selectedColor,
+        });
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    });
+
+    actions.appendChild(cancelBtn);
+    actions.appendChild(saveBtn);
+
+    form.appendChild(input);
+    form.appendChild(pickerRow);
+    form.appendChild(actions);
+
+    window.requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+
+    return form;
+  }
+
+  function renderSidebarFolders() {
+    if (!dom.sidebarFoldersList || !dom.sidebarFolderAddSlot) return;
+
+    dom.sidebarFoldersList.replaceChildren();
+
+    // 1. "Semua Folder" default item
+    const allLi = document.createElement('li');
+    const allRow = document.createElement('div');
+    allRow.className = `sidebar-folder-row${state.activeFolderId === 'all' ? ' is-active' : ''}`;
+
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'sidebar-item sidebar-folder-btn';
+    allBtn.dataset.folderSelect = 'all';
+    const allIcon = iconLayers(16);
+    allIcon.classList.add('icon-muted');
+    allBtn.appendChild(allIcon);
+    const allLabel = document.createElement('span');
+    allLabel.className = 'sidebar-item-label';
+    allLabel.textContent = 'Semua Folder';
+    const allCount = document.createElement('span');
+    allCount.className = 'sidebar-count mono';
+    allCount.textContent = String(state.tasks.filter((t) => !t.archived).length);
+    allBtn.appendChild(allLabel);
+    allBtn.appendChild(allCount);
+    allRow.appendChild(allBtn);
+    allLi.appendChild(allRow);
+    dom.sidebarFoldersList.appendChild(allLi);
+
+    // 2. Folder items
+    state.folders.forEach((folder) => {
+      const li = document.createElement('li');
+
+      if (folderUiState.editingId === folder.id) {
+        const form = buildFolderInlineForm({
+          initialName: folder.name,
+          initialIcon: folder.icon,
+          initialColor: folder.color,
+          submitLabel: 'Simpan',
+          onSubmit: (payload) => {
+            updateFolder(folder.id, payload);
+          },
+          onCancel: () => {
+            folderUiState.editingId = null;
+            renderSidebarFolders();
+          },
+        });
+        li.appendChild(form);
+        dom.sidebarFoldersList.appendChild(li);
+        return;
+      }
+
+      if (folderUiState.deletingId === folder.id) {
+        const confirmBox = document.createElement('div');
+        confirmBox.className = 'folder-delete-confirm';
+
+        const taskCount = state.tasks.filter((t) => t.folderId === folder.id).length;
+        const msg = document.createElement('p');
+        msg.className = 'folder-delete-text';
+        msg.textContent =
+          taskCount > 0
+            ? `Hapus "${folder.name}"? ${taskCount} tugas dipindah ke Umum.`
+            : `Hapus folder "${folder.name}"?`;
+
+        const act = document.createElement('div');
+        act.className = 'folder-delete-actions';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-outline';
+        cancelBtn.textContent = 'Batal';
+        cancelBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          folderUiState.deletingId = null;
+          renderSidebarFolders();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger-inline';
+        delBtn.textContent = 'Ya, Hapus';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteFolder(folder.id);
+        });
+
+        act.appendChild(cancelBtn);
+        act.appendChild(delBtn);
+        confirmBox.appendChild(msg);
+        confirmBox.appendChild(act);
+        li.appendChild(confirmBox);
+        dom.sidebarFoldersList.appendChild(li);
+        return;
+      }
+
+      const row = document.createElement('div');
+      row.className = `sidebar-folder-row${state.activeFolderId === folder.id ? ' is-active' : ''}`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sidebar-item sidebar-folder-btn';
+      btn.dataset.folderSelect = folder.id;
+      btn.appendChild(createFolderDot(folder.color));
+      const fIcon = createFolderIcon(folder.icon, 16);
+      fIcon.classList.add('icon-muted');
+      btn.appendChild(fIcon);
+      const label = document.createElement('span');
+      label.className = 'sidebar-item-label';
+      label.textContent = folder.name;
+      const count = document.createElement('span');
+      count.className = 'sidebar-count mono';
+      count.textContent = String(state.tasks.filter((t) => t.folderId === folder.id && !t.archived).length);
+      btn.appendChild(label);
+      btn.appendChild(count);
+
+      const menuBtn = document.createElement('button');
+      menuBtn.type = 'button';
+      menuBtn.className = 'sidebar-folder-menu-btn';
+      menuBtn.dataset.folderMenu = folder.id;
+      menuBtn.title = `Opsi folder ${folder.name}`;
+      menuBtn.setAttribute('aria-label', `Opsi folder ${folder.name}`);
+      menuBtn.setAttribute('aria-haspopup', 'menu');
+      menuBtn.appendChild(iconMoreHorizontal(14));
+
+      row.appendChild(btn);
+      row.appendChild(menuBtn);
+      li.appendChild(row);
+      dom.sidebarFoldersList.appendChild(li);
+    });
+
+    // 3. Inline create form or "+ Folder Baru" ghost button
+    if (folderUiState.creating) {
+      const form = buildFolderInlineForm({
+        initialName: '',
+        initialIcon: 'folder',
+        initialColor: 'ocean',
+        submitLabel: 'Buat',
+        onSubmit: (payload) => {
+          createFolder(payload);
+        },
+        onCancel: () => {
+          folderUiState.creating = false;
+          renderSidebarFolders();
+        },
+      });
+      dom.sidebarFolderAddSlot.replaceChildren(form);
+    } else {
+      const ghostBtn = document.createElement('button');
+      ghostBtn.type = 'button';
+      ghostBtn.id = 'sidebar-folder-ghost-btn';
+      ghostBtn.className = 'ghost-row-btn sidebar-folder-ghost-btn';
+      ghostBtn.appendChild(iconPlus(16));
+      const span = document.createElement('span');
+      span.textContent = 'Folder Baru';
+      ghostBtn.appendChild(span);
+      dom.sidebarFolderAddSlot.replaceChildren(ghostBtn);
+    }
+  }
+
   function renderAll() {
     renderShellPreferences();
     renderPageRouting();
+    renderSidebarFolders();
     renderStatsAndProperties();
     renderDashboardStats();
     renderPriorityCallout();
@@ -1828,6 +2765,7 @@
     renderNotes();
     renderArchive();
     renderProfile();
+    renderQuickAddChips();
     renderFocusMiniPill();
     if (focusTimer.isOpen) {
       renderFocusMode();
@@ -1930,6 +2868,235 @@
     renderProfileAppearance();
   }
 
+  function buildCoverControlsDOM(container, { compact = false, onClosePopover = null } = {}) {
+    container.replaceChildren();
+
+    if (compact) {
+      const toggleRow = document.createElement('div');
+      toggleRow.className = 'media-popover-row';
+
+      const toggleLabel = document.createElement('span');
+      toggleLabel.className = 'media-popover-title';
+      toggleLabel.textContent = 'Tampilkan Cover';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'toggle-switch';
+      toggleBtn.setAttribute('role', 'switch');
+      toggleBtn.setAttribute('aria-checked', String(state.coverVisible));
+      toggleBtn.setAttribute('aria-label', 'Tampilkan Cover Banner');
+      toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.coverVisible = !state.coverVisible;
+        saveState();
+        renderShellPreferences();
+        renderProfileAppearance();
+        buildCoverControlsDOM(container, { compact, onClosePopover });
+      });
+
+      toggleRow.appendChild(toggleLabel);
+      toggleRow.appendChild(toggleBtn);
+      container.appendChild(toggleRow);
+    }
+
+    const presetGrid = document.createElement('div');
+    presetGrid.className = 'media-preset-grid';
+    presetGrid.setAttribute('role', 'group');
+    presetGrid.setAttribute('aria-label', 'Preset cover matte');
+
+    COVER_PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `media-preset-swatch${!state.coverCustomImage && state.coverPreset === preset.id ? ' is-active' : ''}`;
+      btn.style.backgroundColor = preset.swatch;
+      btn.title = preset.label;
+      btn.setAttribute('aria-label', `Cover preset ${preset.label}`);
+      if (!state.coverCustomImage && state.coverPreset === preset.id) {
+        btn.appendChild(iconCheck(12));
+      }
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setCoverPreset(preset.id);
+        if (onClosePopover) onClosePopover();
+      });
+      presetGrid.appendChild(btn);
+    });
+    container.appendChild(presetGrid);
+
+    if (state.coverCustomImage) {
+      const previewStrip = document.createElement('div');
+      previewStrip.className = 'media-preview-strip';
+      const thumb = document.createElement('div');
+      thumb.className = 'media-preview-thumb';
+      thumb.style.backgroundImage = `url("${state.coverCustomImage}")`;
+      thumb.style.backgroundPosition = `center ${state.coverPosition || 'center'}`;
+      const meta = document.createElement('span');
+      meta.className = 'media-preview-meta';
+      const posLabel = COVER_POSITIONS.find((p) => p.key === state.coverPosition)?.label || 'Tengah';
+      meta.textContent = `Cover kustom · Posisi ${posLabel}`;
+      previewStrip.appendChild(thumb);
+      previewStrip.appendChild(meta);
+      container.appendChild(previewStrip);
+
+      const posGroup = document.createElement('div');
+      posGroup.className = 'media-pos-group';
+      posGroup.setAttribute('role', 'group');
+      posGroup.setAttribute('aria-label', 'Posisi vertikal cover');
+      COVER_POSITIONS.forEach((pos) => {
+        const pBtn = document.createElement('button');
+        pBtn.type = 'button';
+        pBtn.className = `media-pos-btn${state.coverPosition === pos.key ? ' is-active' : ''}`;
+        pBtn.textContent = pos.label;
+        pBtn.setAttribute('aria-pressed', String(state.coverPosition === pos.key));
+        pBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setCoverPosition(pos.key);
+          buildCoverControlsDOM(container, { compact, onClosePopover });
+        });
+        posGroup.appendChild(pBtn);
+      });
+      container.appendChild(posGroup);
+    }
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'media-actions-row';
+
+    const uploadBtn = document.createElement('button');
+    uploadBtn.type = 'button';
+    uploadBtn.className = 'btn-outline';
+    uploadBtn.appendChild(iconUpload(14));
+    const uploadSpan = document.createElement('span');
+    uploadSpan.textContent = state.coverCustomImage ? 'Ganti Gambar' : 'Unggah Cover';
+    uploadBtn.appendChild(uploadSpan);
+    uploadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (dom.coverFileInput) dom.coverFileInput.click();
+    });
+    actionsRow.appendChild(uploadBtn);
+
+    if (state.coverCustomImage) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn-outline';
+      resetBtn.textContent = 'Reset Cover';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetCoverImage();
+        if (compact) {
+          buildCoverControlsDOM(container, { compact, onClosePopover });
+        }
+      });
+      actionsRow.appendChild(resetBtn);
+    }
+
+    if (!compact) {
+      const visBtn = document.createElement('button');
+      visBtn.type = 'button';
+      visBtn.className = 'btn-outline';
+      visBtn.textContent = state.coverVisible ? 'Sembunyikan' : 'Tampilkan';
+      visBtn.addEventListener('click', () => {
+        state.coverVisible = !state.coverVisible;
+        saveState();
+        renderShellPreferences();
+        renderProfileAppearance();
+      });
+      actionsRow.appendChild(visBtn);
+    }
+
+    container.appendChild(actionsRow);
+  }
+
+  function buildBgControlsDOM(container) {
+    container.replaceChildren();
+
+    const hasBg = Boolean(state.bgCustomImage);
+    if (hasBg) {
+      const previewStrip = document.createElement('div');
+      previewStrip.className = 'media-preview-strip';
+      const thumb = document.createElement('div');
+      thumb.className = 'media-preview-thumb';
+      thumb.style.backgroundImage = `url("${state.bgCustomImage}")`;
+      const meta = document.createElement('span');
+      meta.className = 'media-preview-meta';
+      meta.textContent = 'Background kustom aktif';
+      previewStrip.appendChild(thumb);
+      previewStrip.appendChild(meta);
+      container.appendChild(previewStrip);
+
+      const sliderWrap = document.createElement('div');
+      sliderWrap.className = 'media-slider-wrap';
+
+      const sliderHeader = document.createElement('div');
+      sliderHeader.className = 'media-slider-header';
+      const sliderTitle = document.createElement('span');
+      sliderTitle.textContent = 'Opasitas Overlay';
+      const sliderValue = document.createElement('span');
+      sliderValue.className = 'mono';
+      sliderValue.textContent = `${clampBgOverlayOpacity(state.bgOverlayOpacity)}%`;
+      sliderHeader.appendChild(sliderTitle);
+      sliderHeader.appendChild(sliderValue);
+
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.className = 'notion-range';
+      range.min = String(BG_OVERLAY_MIN);
+      range.max = String(BG_OVERLAY_MAX);
+      range.step = '1';
+      range.value = String(clampBgOverlayOpacity(state.bgOverlayOpacity));
+      range.setAttribute('aria-label', 'Opasitas overlay latar belakang workspace');
+      range.addEventListener('input', (e) => {
+        e.stopPropagation();
+        const nextVal = clampBgOverlayOpacity(range.value);
+        sliderValue.textContent = `${nextVal}%`;
+        setBgOverlayOpacity(nextVal, false);
+      });
+      range.addEventListener('change', (e) => {
+        e.stopPropagation();
+        setBgOverlayOpacity(clampBgOverlayOpacity(range.value), true);
+      });
+
+      sliderWrap.appendChild(sliderHeader);
+      sliderWrap.appendChild(range);
+      container.appendChild(sliderWrap);
+    } else {
+      const statusNote = document.createElement('div');
+      statusNote.className = 'media-preview-meta';
+      statusNote.textContent = 'Menggunakan warna solid tema aktif';
+      container.appendChild(statusNote);
+    }
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'media-actions-row';
+
+    const uploadBtn = document.createElement('button');
+    uploadBtn.type = 'button';
+    uploadBtn.className = 'btn-outline';
+    uploadBtn.appendChild(iconUpload(14));
+    const uploadSpan = document.createElement('span');
+    uploadSpan.textContent = hasBg ? 'Ganti Background' : 'Unggah Background';
+    uploadBtn.appendChild(uploadSpan);
+    uploadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (dom.bgFileInput) dom.bgFileInput.click();
+    });
+    actionsRow.appendChild(uploadBtn);
+
+    if (hasBg) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn-outline';
+      resetBtn.textContent = 'Hapus / Reset Background';
+      resetBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resetBgImage();
+        buildBgControlsDOM(container);
+      });
+      actionsRow.appendChild(resetBtn);
+    }
+
+    container.appendChild(actionsRow);
+  }
+
   function renderProfileAppearance() {
     if (!dom.profileThemeOptions || !dom.profileAccentOptions) return;
 
@@ -1973,6 +3140,13 @@
       btn.addEventListener('click', () => setAccent(a.key));
       dom.profileAccentOptions.appendChild(btn);
     });
+
+    if (dom.profileCoverControls) {
+      buildCoverControlsDOM(dom.profileCoverControls, { compact: false });
+    }
+    if (dom.profileBgControls) {
+      buildBgControlsDOM(dom.profileBgControls);
+    }
   }
 
   // =========================================
@@ -2195,17 +3369,24 @@
   // =========================================
   // State Mutations
   // =========================================
-  function addTask({ text, category = 'Harian', status = 'todo', dueDate = null, isPriority = false }) {
+  function addTask({ text, category = 'Harian', status = 'todo', dueDate = null, isPriority = false, folderId = null }) {
     const trimmed = text.trim();
     if (!trimmed) return null;
 
     const validStatus = STATUSES.some((s) => s.key === status) ? status : 'todo';
     const canPin = isPriority && validStatus !== 'done' && getPriorityCount() < MAX_PRIORITIES;
+    const resolvedFolderId =
+      typeof folderId === 'string' && state.folders.some((f) => f.id === folderId)
+        ? folderId
+        : state.activeFolderId !== 'all' && state.folders.some((f) => f.id === state.activeFolderId)
+          ? state.activeFolderId
+          : DEFAULT_FOLDER_ID;
     const newTask = {
       id: generateId(),
       text: trimmed,
       category: CATEGORIES.includes(category) ? category : 'Harian',
       status: validStatus,
+      folderId: resolvedFolderId,
       dueDate: isValidYMD(dueDate) ? dueDate : null,
       isPriority: canPin,
       archived: false,
@@ -2218,6 +3399,189 @@
     saveState();
     renderAll();
     return newTask;
+  }
+
+  function updateTaskFolder(taskId, nextFolderId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (!state.folders.some((f) => f.id === nextFolderId)) return;
+    if (task.folderId === nextFolderId) return;
+
+    task.folderId = nextFolderId;
+    const targetFolder = getFolderById(nextFolderId);
+    saveState();
+    renderAll();
+    showToast(`Tugas dipindahkan ke folder "${targetFolder.name}".`);
+  }
+
+  function flushPendingNotesSave() {
+    if (!notesSaveTimer) return;
+    window.clearTimeout(notesSaveTimer);
+    notesSaveTimer = null;
+    saveStateSilent();
+    dom.saveStatus.textContent = 'Tersimpan';
+    dom.saveStatus.classList.remove('is-saving');
+  }
+
+  function setActiveFolder(folderId) {
+    flushPendingNotesSave();
+    flushPeekNotes();
+    closePopover();
+    const valid = folderId === 'all' || state.folders.some((f) => f.id === folderId);
+    const nextId = valid ? folderId : 'all';
+
+    if (state.activeFolderId === nextId && (state.activePage === 'tasks' || state.activePage === 'notes')) {
+      closeMobileSidebar();
+      return;
+    }
+
+    state.activeFolderId = nextId;
+    if (!quickAddDraft.folderTouched) {
+      quickAddDraft.folderId = nextId !== 'all' ? nextId : DEFAULT_FOLDER_ID;
+    }
+    if (state.activePage === 'profile') {
+      state.activePage = 'tasks';
+    }
+    closeMobileSidebar();
+    saveStateSilent();
+    renderAll();
+  }
+
+  function createFolder({ name, icon, color }) {
+    const cleanedName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 32) : '';
+    if (!cleanedName) {
+      showToast('Nama folder tidak boleh kosong.', 'warning');
+      return null;
+    }
+    if (state.folders.length >= MAX_FOLDERS) {
+      showToast(`Maksimal ${MAX_FOLDERS} folder.`, 'warning');
+      return null;
+    }
+
+    const validIcon = FOLDER_ICONS.some((i) => i.key === icon) ? icon : 'folder';
+    const validColor = FOLDER_COLORS.some((c) => c.key === color) ? color : 'ocean';
+    const newFolder = {
+      id: `fld_${generateId().slice(0, 12)}`,
+      name: cleanedName,
+      icon: validIcon,
+      color: validColor,
+    };
+
+    state.folders.push(newFolder);
+    state.folderNotes[newFolder.id] = { content: '', updatedAt: Date.now() };
+    folderUiState.creating = false;
+    folderUiState.editingId = null;
+    folderUiState.deletingId = null;
+    state.activeFolderId = newFolder.id;
+    quickAddDraft.folderId = newFolder.id;
+    quickAddDraft.folderTouched = false;
+    if (state.activePage === 'profile') {
+      state.activePage = 'tasks';
+    }
+    saveState();
+    renderAll();
+    showToast(`Folder "${newFolder.name}" dibuat.`);
+    return newFolder;
+  }
+
+  function updateFolder(folderId, { name, icon, color }) {
+    const folder = state.folders.find((f) => f.id === folderId);
+    if (!folder) return;
+    const cleanedName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 32) : '';
+    if (!cleanedName) {
+      showToast('Nama folder tidak boleh kosong.', 'warning');
+      return;
+    }
+
+    folder.name = cleanedName;
+    if (FOLDER_ICONS.some((i) => i.key === icon)) folder.icon = icon;
+    if (FOLDER_COLORS.some((c) => c.key === color)) folder.color = color;
+    folderUiState.editingId = null;
+    saveState();
+    renderAll();
+    showToast(`Folder "${folder.name}" diperbarui.`);
+  }
+
+  function deleteFolder(folderId) {
+    if (folderId === DEFAULT_FOLDER_ID) {
+      showToast('Folder bawaan "Umum" tidak dapat dihapus.', 'warning');
+      return;
+    }
+    const idx = state.folders.findIndex((f) => f.id === folderId);
+    if (idx === -1) return;
+
+    flushPendingNotesSave();
+    const removedFolder = { ...state.folders[idx] };
+    const movedTaskIds = state.tasks.filter((t) => t.folderId === folderId).map((t) => t.id);
+    const prevFolderNote = state.folderNotes[folderId] ? { ...state.folderNotes[folderId] } : null;
+    const prevUmumNote = state.folderNotes[DEFAULT_FOLDER_ID]
+      ? { ...state.folderNotes[DEFAULT_FOLDER_ID] }
+      : { content: '', updatedAt: Date.now() };
+    const prevActiveFolderId = state.activeFolderId;
+    const capturedGen = backupGeneration;
+
+    state.folders.splice(idx, 1);
+    state.tasks.forEach((t) => {
+      if (t.folderId === folderId) {
+        t.folderId = DEFAULT_FOLDER_ID;
+      }
+    });
+
+    if (prevFolderNote && prevFolderNote.content.trim()) {
+      const existing = prevUmumNote.content.trim();
+      const merged = existing
+        ? `${prevUmumNote.content.trimEnd()}\n\n[${removedFolder.name}]\n${prevFolderNote.content}`
+        : prevFolderNote.content;
+      state.folderNotes[DEFAULT_FOLDER_ID] = {
+        content: merged,
+        updatedAt: Date.now(),
+      };
+      state.notes = merged;
+      state.notesUpdatedAt = state.folderNotes[DEFAULT_FOLDER_ID].updatedAt;
+    }
+    delete state.folderNotes[folderId];
+
+    if (state.activeFolderId === folderId) {
+      state.activeFolderId = 'all';
+    }
+    if (quickAddDraft.folderId === folderId) {
+      quickAddDraft.folderId = DEFAULT_FOLDER_ID;
+      quickAddDraft.folderTouched = false;
+    }
+    if (inlineNotesFolderId === folderId) {
+      inlineNotesFolderId = DEFAULT_FOLDER_ID;
+    }
+
+    folderUiState.deletingId = null;
+    saveState();
+    renderAll();
+
+    const movedNotice = movedTaskIds.length > 0 ? ` (${movedTaskIds.length} tugas dipindah ke Umum)` : '';
+    showToast(`Folder "${removedFolder.name}" dihapus${movedNotice}.`, {
+      type: 'info',
+      actionLabel: 'Batalkan',
+      onAction: () => {
+        if (backupGeneration !== capturedGen) return;
+        if (state.folders.some((f) => f.id === removedFolder.id)) return;
+        state.folders.splice(Math.min(idx, state.folders.length), 0, { ...removedFolder });
+        state.tasks.forEach((t) => {
+          if (movedTaskIds.includes(t.id)) {
+            t.folderId = removedFolder.id;
+          }
+        });
+        if (prevFolderNote) {
+          state.folderNotes[removedFolder.id] = { ...prevFolderNote };
+        }
+        state.folderNotes[DEFAULT_FOLDER_ID] = { ...prevUmumNote };
+        state.notes = prevUmumNote.content;
+        state.notesUpdatedAt = prevUmumNote.updatedAt;
+        if (prevActiveFolderId === removedFolder.id) {
+          state.activeFolderId = removedFolder.id;
+        }
+        saveState();
+        renderAll();
+      },
+    });
   }
 
   function toggleTaskDone(taskId) {
@@ -2391,7 +3755,7 @@
   }
 
   function archiveAllCompletedTasks() {
-    const targets = state.tasks.filter((t) => t.status === 'done' && !t.archived);
+    const targets = getScopedTasks().filter((t) => t.status === 'done' && !t.archived);
     if (targets.length === 0) return;
 
     const targetIds = targets.map((t) => t.id);
@@ -2431,6 +3795,7 @@
       text: clonedText,
       category: source.category,
       status: source.status === 'done' ? 'todo' : source.status,
+      folderId: source.folderId || DEFAULT_FOLDER_ID,
       dueDate: source.dueDate,
       isPriority: false,
       archived: false,
@@ -2600,6 +3965,16 @@
     dom.peekCategoryBtn.className = `category-pill category-pill--${task.category.toLowerCase()}`;
     dom.peekCategoryBtn.replaceChildren(createCategoryPillContent(task.category));
 
+    // Folder pill
+    if (dom.peekFolderBtn) {
+      const taskFolder = getTaskFolder(task);
+      dom.peekFolderBtn.replaceChildren();
+      dom.peekFolderBtn.appendChild(createFolderDot(taskFolder.color));
+      const fTxt = document.createElement('span');
+      fTxt.textContent = taskFolder.name;
+      dom.peekFolderBtn.appendChild(fTxt);
+    }
+
     // Due date
     const hasDate = Boolean(task.dueDate);
     const overdue = isTaskOverdue(task);
@@ -2754,7 +4129,7 @@
   function closePopover(restoreFocus = false) {
     const trigger = activePopover ? activePopover.triggerEl : null;
     dom.popover.hidden = true;
-    dom.popover.classList.remove('notion-popover--datepicker');
+    dom.popover.classList.remove('notion-popover--datepicker', 'notion-popover--media');
     dom.popover.style.maxHeight = '';
     dom.popover.style.overflowY = '';
     dom.popover.style.visibility = '';
@@ -2815,14 +4190,15 @@
     dom.popover.style.visibility = '';
   }
 
-  function openPopover({ type, triggerEl, taskId = null }) {
+  function openPopover({ type, triggerEl, taskId = null, folderId = null }) {
     if (activePopover && activePopover.triggerEl === triggerEl && activePopover.type === type) {
       closePopover();
       return;
     }
 
-    activePopover = { type, triggerEl, taskId };
+    activePopover = { type, triggerEl, taskId, folderId };
     dom.popover.classList.toggle('notion-popover--datepicker', type === 'datepicker');
+    dom.popover.classList.toggle('notion-popover--media', type === 'cover-bg');
     dom.popover.replaceChildren();
 
     const heading = document.createElement('div');
@@ -3104,11 +4480,95 @@
         });
         dom.popover.appendChild(item);
       });
-    } else if (type === 'cover') {
-      heading.textContent = 'Pilih cover';
+    } else if (type === 'cover-bg') {
+      const coverSection = document.createElement('div');
+      coverSection.className = 'media-popover-section';
+      const coverHeading = document.createElement('div');
+      coverHeading.className = 'popover-heading';
+      coverHeading.textContent = 'Cover Banner';
+      dom.popover.appendChild(coverHeading);
+      buildCoverControlsDOM(coverSection, {
+        compact: true,
+        onClosePopover: () => closePopover(),
+      });
+      dom.popover.appendChild(coverSection);
+
+      const div = document.createElement('div');
+      div.className = 'popover-divider';
+      dom.popover.appendChild(div);
+
+      const bgHeading = document.createElement('div');
+      bgHeading.className = 'popover-heading';
+      bgHeading.textContent = 'Background Workspace';
+      dom.popover.appendChild(bgHeading);
+
+      const bgSection = document.createElement('div');
+      bgSection.className = 'media-popover-section';
+      buildBgControlsDOM(bgSection);
+      dom.popover.appendChild(bgSection);
+    } else if (type === 'folder-menu') {
+      const folder = state.folders.find((f) => f.id === folderId);
+      if (!folder) return closePopover();
+      heading.textContent = folder.name;
       dom.popover.appendChild(heading);
 
-      COVER_PRESETS.forEach((preset) => {
+      const editItem = document.createElement('button');
+      editItem.type = 'button';
+      editItem.className = 'popover-item';
+      editItem.setAttribute('role', 'menuitem');
+      const editLeft = document.createElement('span');
+      editLeft.className = 'popover-item-left';
+      editLeft.appendChild(iconEdit(14));
+      const editLabel = document.createElement('span');
+      editLabel.textContent = 'Ubah Nama / Ikon / Warna';
+      editLeft.appendChild(editLabel);
+      editItem.appendChild(editLeft);
+      editItem.addEventListener('click', () => {
+        closePopover();
+        folderUiState.creating = false;
+        folderUiState.deletingId = null;
+        folderUiState.editingId = folder.id;
+        renderSidebarFolders();
+      });
+      dom.popover.appendChild(editItem);
+
+      if (folder.id !== DEFAULT_FOLDER_ID) {
+        const delItem = document.createElement('button');
+        delItem.type = 'button';
+        delItem.className = 'popover-item';
+        delItem.setAttribute('role', 'menuitem');
+        delItem.style.color = 'var(--danger-text)';
+        const delLeft = document.createElement('span');
+        delLeft.className = 'popover-item-left';
+        delLeft.appendChild(iconTrash(14));
+        const delLabel = document.createElement('span');
+        delLabel.textContent = 'Hapus Folder';
+        delLeft.appendChild(delLabel);
+        delItem.appendChild(delLeft);
+        delItem.addEventListener('click', () => {
+          closePopover();
+          folderUiState.creating = false;
+          folderUiState.editingId = null;
+          folderUiState.deletingId = folder.id;
+          renderSidebarFolders();
+        });
+        dom.popover.appendChild(delItem);
+      }
+    } else if (type === 'task-folder' || type === 'quick-folder' || type === 'inline-notes-folder') {
+      const task = type === 'task-folder' ? state.tasks.find((t) => t.id === taskId) : null;
+      if (type === 'task-folder' && !task) return closePopover();
+
+      const currentId =
+        type === 'task-folder'
+          ? getTaskFolder(task).id
+          : type === 'quick-folder'
+            ? getFolderById(quickAddDraft.folderId).id
+            : getActiveInlineNotesFolderId();
+
+      heading.textContent = type === 'inline-notes-folder' ? 'Pilih folder catatan' : 'Pilih folder';
+      dom.popover.appendChild(heading);
+
+      state.folders.forEach((folder) => {
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'popover-item';
@@ -3116,16 +4576,15 @@
 
         const left = document.createElement('span');
         left.className = 'popover-item-left';
-        const swatch = document.createElement('span');
-        swatch.className = 'popover-swatch';
-        swatch.style.backgroundColor = preset.swatch;
+        left.appendChild(createFolderDot(folder.color));
+        left.appendChild(createFolderIcon(folder.icon, 14));
         const txt = document.createElement('span');
-        txt.textContent = preset.label;
-        left.appendChild(swatch);
+        txt.className = 'cmd-item-title';
+        txt.textContent = folder.name;
         left.appendChild(txt);
         item.appendChild(left);
 
-        if (state.coverPreset === preset.id) {
+        if (currentId === folder.id) {
           const checkWrap = document.createElement('span');
           checkWrap.className = 'popover-check';
           checkWrap.appendChild(iconCheck(14));
@@ -3133,9 +4592,16 @@
         }
 
         item.addEventListener('click', () => {
-          state.coverPreset = preset.id;
-          saveState();
-          renderShellPreferences();
+          if (type === 'task-folder') {
+            updateTaskFolder(taskId, folder.id);
+          } else if (type === 'quick-folder') {
+            quickAddDraft.folderId = folder.id;
+            quickAddDraft.folderTouched = true;
+            renderQuickAddChips();
+          } else if (type === 'inline-notes-folder') {
+            inlineNotesFolderId = folder.id;
+            renderNotes();
+          }
           closePopover();
         });
         dom.popover.appendChild(item);
@@ -3384,6 +4850,9 @@
     closeFocusMode();
     closePeekDrawer();
     const targetTask = state.tasks.find((t) => t.id === taskId);
+    if (targetTask && state.activeFolderId !== 'all' && targetTask.folderId !== state.activeFolderId) {
+      state.activeFolderId = targetTask.folderId || DEFAULT_FOLDER_ID;
+    }
     if (targetTask && targetTask.archived) {
       state.activePage = 'archive';
       saveStateSilent();
@@ -3457,13 +4926,53 @@
       return Array.isArray(t.subtasks) && t.subtasks.some((s) => s.text.toLowerCase().includes(q));
     });
     matchedTasks.slice(0, 8).forEach((task) => {
+      const folder = getTaskFolder(task);
       list.push({
         group: 'Tugas',
         title: task.text,
-        meta: `${task.category} · ${getStatusLabel(task.status)}`,
+        meta: `${folder.name} · ${task.category} · ${getStatusLabel(task.status)}`,
         icon: 'task',
         run: () => jumpToTask(task.id),
       });
+    });
+
+    // 3. Folders (Lompat cepat antar folder)
+    const folderItems = [
+      {
+        group: 'Folder',
+        title: 'Semua Folder',
+        keywords: 'semua folder all workspace',
+        meta: state.activeFolderId === 'all' ? 'Aktif' : `${state.tasks.filter((t) => !t.archived).length} tugas`,
+        icon: 'layers',
+        run: () => {
+          closeFocusMode();
+          closePeekDrawer();
+          if (state.activePage === 'profile') state.activePage = 'tasks';
+          setActiveFolder('all');
+        },
+      },
+      ...state.folders.map((folder) => ({
+        group: 'Folder',
+        title: `Folder: ${folder.name}`,
+        keywords: `folder space ${folder.name.toLowerCase()}`,
+        meta:
+          state.activeFolderId === folder.id
+            ? 'Aktif'
+            : `${state.tasks.filter((t) => t.folderId === folder.id && !t.archived).length} tugas`,
+        folder,
+        run: () => {
+          closeFocusMode();
+          closePeekDrawer();
+          if (state.activePage === 'profile') state.activePage = 'tasks';
+          setActiveFolder(folder.id);
+        },
+      })),
+    ];
+
+    folderItems.forEach((fItem) => {
+      if (!q || fItem.title.toLowerCase().includes(q) || fItem.keywords.includes(q)) {
+        list.push(fItem);
+      }
     });
 
     // 3. Pages, Themes & View commands
@@ -3655,6 +5164,11 @@
         swatch.style.backgroundColor = item.themeSwatch.bg;
         swatch.style.setProperty('--swatch-side', item.themeSwatch.side);
         left.appendChild(swatch);
+      } else if (item.folder) {
+        left.appendChild(createFolderDot(item.folder.color));
+        left.appendChild(createFolderIcon(item.folder.icon, 14));
+      } else if (item.icon === 'layers') {
+        left.appendChild(iconLayers(14));
       } else if (item.icon === 'plus') {
         left.appendChild(iconPlus(14));
       } else if (item.icon === 'layout') {
@@ -3729,6 +5243,9 @@
     } else if (action === 'open-category-popover') {
       event.stopPropagation();
       openPopover({ type: 'category', triggerEl: actionEl, taskId });
+    } else if (action === 'open-folder-popover') {
+      event.stopPropagation();
+      openPopover({ type: 'task-folder', triggerEl: actionEl, taskId });
     } else if (action === 'open-status-popover') {
       event.stopPropagation();
       openPopover({ type: 'status', triggerEl: actionEl, taskId });
@@ -3791,12 +5308,28 @@
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+
+    if (dom.quickFolderChip && dom.quickFolderDot && dom.quickFolderLabel) {
+      const activeFolderId =
+        quickAddDraft.folderTouched
+          ? quickAddDraft.folderId
+          : state.activeFolderId !== 'all'
+            ? state.activeFolderId
+            : quickAddDraft.folderId;
+      const folder = getFolderById(activeFolderId);
+      quickAddDraft.folderId = folder.id;
+      dom.quickFolderDot.className = `folder-color-dot folder-dot--${folder.color}`;
+      dom.quickFolderLabel.textContent = folder.name;
+    }
   }
 
   function expandQuickAddBar() {
     if (!dom.quickAddBar) return;
     if (!quickAddDraft.categoryTouched) {
       quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+    }
+    if (!quickAddDraft.folderTouched) {
+      quickAddDraft.folderId = state.activeFolderId !== 'all' ? state.activeFolderId : DEFAULT_FOLDER_ID;
     }
     dom.quickAddBar.classList.add('is-expanded');
     dom.quickAddChips.hidden = false;
@@ -3833,6 +5366,7 @@
       text,
       category: quickAddDraft.category,
       status: 'todo',
+      folderId: quickAddDraft.folderId,
       dueDate,
       isPriority: quickAddDraft.isPriority,
     });
@@ -3843,6 +5377,8 @@
       quickAddDraft.isPriority = false;
       quickAddDraft.categoryTouched = false;
       quickAddDraft.category = state.categoryFilter !== 'all' ? state.categoryFilter : 'Harian';
+      quickAddDraft.folderTouched = false;
+      quickAddDraft.folderId = state.activeFolderId !== 'all' ? state.activeFolderId : DEFAULT_FOLDER_ID;
       renderQuickAddChips();
     }
     dom.quickAddInput.focus();
@@ -3863,7 +5399,8 @@
 
     dom.quickAddBar.addEventListener('focusout', () => {
       window.requestAnimationFrame(() => {
-        if (!dom.quickAddBar.contains(document.activeElement) && !dom.quickAddInput.value.trim()) {
+        const keepForPopover = activePopover && activePopover.type === 'quick-folder';
+        if (!keepForPopover && !dom.quickAddBar.contains(document.activeElement) && !dom.quickAddInput.value.trim()) {
           collapseQuickAddBar();
         }
       });
@@ -3880,6 +5417,7 @@
         quickAddDraft.duePreset = null;
         quickAddDraft.isPriority = false;
         quickAddDraft.categoryTouched = false;
+        quickAddDraft.folderTouched = false;
         collapseQuickAddBar();
         dom.quickAddInput.blur();
       }
@@ -3889,6 +5427,13 @@
     dom.quickAddSubmitBtn.addEventListener('click', submitQuickAddBar);
 
     dom.quickAddChips.addEventListener('click', (e) => {
+      const folderBtn = e.target.closest('[data-quick-folder-trigger]');
+      if (folderBtn) {
+        e.stopPropagation();
+        openPopover({ type: 'quick-folder', triggerEl: folderBtn });
+        return;
+      }
+
       const dueBtn = e.target.closest('[data-quick-due]');
       if (dueBtn) {
         const preset = dueBtn.dataset.quickDue;
@@ -4391,6 +5936,7 @@
     });
 
     el.addEventListener('blur', () => {
+      if (el.contentEditable !== 'true' || state.activeFolderId !== 'all') return;
       const cleaned = el.textContent.trim() || fallback;
       el.textContent = cleaned;
       if (state[stateKey] !== cleaned) {
@@ -4401,33 +5947,77 @@
     });
   }
 
-  function handleNotesInput(sourceEl) {
-    state.notes = sourceEl.value;
-    state.notesUpdatedAt = Date.now();
-
-    // Sync the paired editor immediately
-    if (sourceEl === dom.inlineNotesEditor) {
-      dom.fullNotesEditor.value = state.notes;
-    } else {
-      dom.inlineNotesEditor.value = state.notes;
+  function commitFolderNoteChange(folderId, nextContent) {
+    const entry = getFolderNoteEntry(folderId);
+    entry.content = nextContent;
+    entry.updatedAt = Date.now();
+    if (folderId === DEFAULT_FOLDER_ID) {
+      state.notes = entry.content;
+      state.notesUpdatedAt = entry.updatedAt;
     }
 
-    autoResizeTextarea(dom.inlineNotesEditor, 120);
-    autoResizeTextarea(dom.fullNotesEditor, 360);
-
-    const words = state.notes.trim() ? state.notes.trim().split(/\s+/).length : 0;
-    dom.notesWordCount.textContent = `${words} kata`;
-    dom.notesUpdatedAt.textContent = formatTimeHHMM(state.notesUpdatedAt);
+    if (state.activeFolderId === 'all') {
+      const totalWords = state.folders.reduce((acc, f) => {
+        const txt = getFolderNoteEntry(f.id).content.trim();
+        return acc + (txt ? txt.split(/\s+/).length : 0);
+      }, 0);
+      dom.notesWordCount.textContent = `${totalWords} kata`;
+      dom.notesUpdatedAt.textContent = formatTimeHHMM(entry.updatedAt);
+    } else if (state.activeFolderId === folderId) {
+      const words = entry.content.trim() ? entry.content.trim().split(/\s+/).length : 0;
+      dom.notesWordCount.textContent = `${words} kata`;
+      dom.notesUpdatedAt.textContent = formatTimeHHMM(entry.updatedAt);
+    }
 
     dom.saveStatus.textContent = 'Menyimpan...';
     dom.saveStatus.classList.add('is-saving');
 
     window.clearTimeout(notesSaveTimer);
     notesSaveTimer = window.setTimeout(() => {
-      saveStateSilent();
+      notesSaveTimer = null;
+      const res = trySaveState();
+      if (!res.ok && res.quotaExceeded) {
+        showToast('Penyimpanan browser penuh. Catatan belum dapat disimpan.', 'warning');
+      }
       dom.saveStatus.textContent = 'Tersimpan';
       dom.saveStatus.classList.remove('is-saving');
     }, 300);
+  }
+
+  function handleNotesInput(sourceEl) {
+    const isInline = sourceEl === dom.inlineNotesEditor;
+    const folderId = isInline
+      ? getActiveInlineNotesFolderId()
+      : state.activeFolderId !== 'all'
+        ? state.activeFolderId
+        : DEFAULT_FOLDER_ID;
+
+    commitFolderNoteChange(folderId, sourceEl.value);
+
+    if (isInline && state.activeFolderId === folderId) {
+      dom.fullNotesEditor.value = sourceEl.value;
+      autoResizeTextarea(dom.fullNotesEditor, 360);
+    } else if (!isInline && getActiveInlineNotesFolderId() === folderId) {
+      dom.inlineNotesEditor.value = sourceEl.value;
+      autoResizeTextarea(dom.inlineNotesEditor, 120);
+    }
+
+    autoResizeTextarea(sourceEl, isInline ? 120 : 360);
+  }
+
+  function handleFolderNoteCardInput(folderId, textareaEl) {
+    commitFolderNoteChange(folderId, textareaEl.value);
+    autoResizeTextarea(textareaEl, 110);
+    if (getActiveInlineNotesFolderId() === folderId && dom.inlineNotesEditor.value !== textareaEl.value) {
+      dom.inlineNotesEditor.value = textareaEl.value;
+      autoResizeTextarea(dom.inlineNotesEditor, 120);
+    }
+    const card = textareaEl.closest('[data-folder-note-card]');
+    const countSpan = card ? card.querySelector(`[data-folder-note-count="${CSS.escape(folderId)}"]`) : null;
+    if (countSpan) {
+      const wc = textareaEl.value.trim() ? textareaEl.value.trim().split(/\s+/).length : 0;
+      countSpan.textContent = `${wc} kata`;
+    }
   }
 
   function bindDragAndDrop() {
@@ -4639,12 +6229,199 @@
   }
 
   // =========================================
+  // Workspace Cover & Background Image Processing
+  // (Canvas resize max 1440px, JPEG/WebP 0.78)
+  // =========================================
+  function processWorkspaceImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) {
+        reject(new Error('File harus berupa gambar (JPEG, PNG, atau WebP).'));
+        return;
+      }
+      if (file.size > MAX_WORKSPACE_IMG_SOURCE_BYTES) {
+        reject(new Error('Ukuran file gambar maksimal 15 MB.'));
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth;
+          const h = img.naturalHeight;
+          if (!w || !h) throw new Error('Gambar tidak valid.');
+
+          const scale = Math.min(1, MAX_WORKSPACE_IMG_WIDTH / w, MAX_WORKSPACE_IMG_HEIGHT / h);
+          const targetW = Math.max(1, Math.round(w * scale));
+          const targetH = Math.max(1, Math.round(h * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          const themeEntry = THEMES.find((t) => t.key === state.theme);
+          ctx.fillStyle = themeEntry ? themeEntry.bg : '#191919';
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          let dataUrl = '';
+          try {
+            const webpUrl = canvas.toDataURL('image/webp', WORKSPACE_IMG_QUALITY);
+            if (webpUrl.startsWith('data:image/webp')) {
+              dataUrl = webpUrl;
+            }
+          } catch {
+            // Fallback to JPEG below
+          }
+          const jpegUrl = canvas.toDataURL('image/jpeg', WORKSPACE_IMG_QUALITY);
+          if (!dataUrl || jpegUrl.length < dataUrl.length) {
+            dataUrl = jpegUrl;
+          }
+
+          if (!dataUrl || dataUrl.length > MAX_WORKSPACE_IMG_STORED_CHARS) {
+            reject(new Error('Hasil kompresi gambar masih terlalu besar untuk penyimpanan browser.'));
+            return;
+          }
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      };
+
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Gagal membaca file gambar.'));
+      };
+
+      img.src = objectUrl;
+    });
+  }
+
+  function refreshOpenMediaPopover() {
+    if (activePopover && activePopover.type === 'cover-bg' && activePopover.triggerEl) {
+      const trigger = activePopover.triggerEl;
+      activePopover = null;
+      openPopover({ type: 'cover-bg', triggerEl: trigger });
+    }
+  }
+
+  function handleCoverImageSelected(file) {
+    processWorkspaceImageFile(file)
+      .then((dataUrl) => {
+        const prevImage = state.coverCustomImage;
+        const prevVisible = state.coverVisible;
+        state.coverCustomImage = dataUrl;
+        state.coverVisible = true;
+        const res = trySaveState();
+        if (!res.ok) {
+          state.coverCustomImage = prevImage;
+          state.coverVisible = prevVisible;
+          showToast(
+            res.quotaExceeded
+              ? 'Penyimpanan browser penuh. Gunakan gambar lebih kecil atau reset gambar lama.'
+              : 'Gagal menyimpan gambar cover.',
+            'warning'
+          );
+          return;
+        }
+        flashSaveIndicator();
+        renderShellPreferences();
+        renderProfileAppearance();
+        refreshOpenMediaPopover();
+        showToast('Gambar cover diperbarui.');
+      })
+      .catch((err) => {
+        showToast(err && err.message ? err.message : 'Gagal memproses gambar cover.', 'error');
+      });
+  }
+
+  function handleBgImageSelected(file) {
+    processWorkspaceImageFile(file)
+      .then((dataUrl) => {
+        const prevBg = state.bgCustomImage;
+        state.bgCustomImage = dataUrl;
+        const res = trySaveState();
+        if (!res.ok) {
+          state.bgCustomImage = prevBg;
+          showToast(
+            res.quotaExceeded
+              ? 'Penyimpanan browser penuh. Gunakan gambar lebih kecil atau reset cover/background lama.'
+              : 'Gagal menyimpan background workspace.',
+            'warning'
+          );
+          return;
+        }
+        flashSaveIndicator();
+        renderShellPreferences();
+        renderProfileAppearance();
+        refreshOpenMediaPopover();
+        showToast('Background workspace diperbarui.');
+      })
+      .catch((err) => {
+        showToast(err && err.message ? err.message : 'Gagal memproses gambar background.', 'error');
+      });
+  }
+
+  function setCoverPreset(presetId) {
+    state.coverPreset = [1, 2, 3, 4, 5].includes(presetId) ? presetId : 1;
+    state.coverCustomImage = null;
+    state.coverVisible = true;
+    saveState();
+    renderShellPreferences();
+    renderProfileAppearance();
+  }
+
+  function setCoverPosition(posKey) {
+    if (!COVER_POSITIONS.some((p) => p.key === posKey)) return;
+    state.coverPosition = posKey;
+    saveState();
+    renderShellPreferences();
+    renderProfileAppearance();
+  }
+
+  function resetCoverImage() {
+    if (!state.coverCustomImage) return;
+    state.coverCustomImage = null;
+    state.coverPosition = 'center';
+    saveState();
+    renderShellPreferences();
+    renderProfileAppearance();
+    showToast('Cover dikembalikan ke preset bawaan.');
+  }
+
+  function setBgOverlayOpacity(value, persist = true) {
+    state.bgOverlayOpacity = clampBgOverlayOpacity(value);
+    applyCoverAndBackgroundPreferences();
+    if (persist) {
+      saveState();
+      if (state.activePage === 'profile') {
+        renderProfileAppearance();
+      }
+    }
+  }
+
+  function resetBgImage() {
+    if (!state.bgCustomImage) return;
+    state.bgCustomImage = null;
+    saveState();
+    renderShellPreferences();
+    renderProfileAppearance();
+    showToast('Background workspace direset ke tema solid.');
+  }
+
+  // =========================================
   // Backup: Export & Import (JSON)
   // =========================================
   function exportBackup() {
+    flushPendingNotesSave();
+    flushPeekNotes();
     const payload = {
       format: 'daily-workspace-backup',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       data: state,
     };
@@ -4707,6 +6484,15 @@
     ) {
       return { error: 'Statistik fokus pada backup tidak valid.' };
     }
+    if (payload.folders !== undefined && !Array.isArray(payload.folders)) {
+      return { error: 'Daftar folder pada backup tidak valid.' };
+    }
+    if (
+      payload.folderNotes !== undefined &&
+      (payload.folderNotes === null || typeof payload.folderNotes !== 'object' || Array.isArray(payload.folderNotes))
+    ) {
+      return { error: 'Catatan folder pada backup tidak valid.' };
+    }
     return { payload };
   }
 
@@ -4762,7 +6548,7 @@
     if (!file) return;
     if (file.size > MAX_BACKUP_BYTES) {
       cancelPendingBackupImport(false);
-      showToast('File backup terlalu besar (maksimal 8 MB).', 'error');
+      showToast('File backup terlalu besar (maksimal 12 MB).', 'error');
       return;
     }
 
@@ -4984,6 +6770,14 @@
       openPopover({ type: 'category', triggerEl: dom.peekCategoryBtn, taskId: activePeekTaskId });
     });
 
+    if (dom.peekFolderBtn) {
+      dom.peekFolderBtn.addEventListener('click', (e) => {
+        if (!activePeekTaskId) return;
+        e.stopPropagation();
+        openPopover({ type: 'task-folder', triggerEl: dom.peekFolderBtn, taskId: activePeekTaskId });
+      });
+    }
+
     dom.peekDateBtn.addEventListener('click', (e) => {
       if (!activePeekTaskId) return;
       e.stopPropagation();
@@ -5052,11 +6846,64 @@
     dom.sidebarCollapseBtn.addEventListener('click', toggleSidebar);
     dom.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 
-    // Sidebar page navigation (workspace nav, profile brand block, bottom Profil item)
+    // Sidebar page navigation & folders
     dom.sidebar.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-page]');
       if (!btn) return;
       setPage(btn.dataset.page);
+    });
+
+    function openFolderInlineCreate() {
+      closePopover();
+      folderUiState.editingId = null;
+      folderUiState.deletingId = null;
+      folderUiState.creating = true;
+      renderSidebarFolders();
+    }
+
+    if (dom.sidebarAddFolderBtn) {
+      dom.sidebarAddFolderBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openFolderInlineCreate();
+      });
+    }
+
+    if (dom.sidebarFolderAddSlot) {
+      dom.sidebarFolderAddSlot.addEventListener('click', (e) => {
+        if (!e.target.closest('#sidebar-folder-ghost-btn')) return;
+        e.stopPropagation();
+        openFolderInlineCreate();
+      });
+    }
+
+    if (dom.sidebarFoldersList) {
+      dom.sidebarFoldersList.addEventListener('click', (e) => {
+        const menuBtn = e.target.closest('[data-folder-menu]');
+        if (menuBtn) {
+          e.stopPropagation();
+          openPopover({
+            type: 'folder-menu',
+            triggerEl: menuBtn,
+            folderId: menuBtn.dataset.folderMenu,
+          });
+          return;
+        }
+
+        const selectBtn = e.target.closest('[data-folder-select]');
+        if (selectBtn) {
+          setActiveFolder(selectBtn.dataset.folderSelect);
+        }
+      });
+    }
+
+    // Active folder reset banner (Daily Tasks & Catatan Kilat)
+    [dom.tasksActiveFolderBar, dom.notesActiveFolderBar].forEach((bar) => {
+      if (!bar) return;
+      bar.addEventListener('click', (e) => {
+        if (e.target.closest('[data-action="show-all-folders"]')) {
+          setActiveFolder('all');
+        }
+      });
     });
 
     // Search & Shortcuts buttons in sidebar
@@ -5080,10 +6927,9 @@
       openPopover({ type: 'theme', triggerEl: dom.themeSwitcherBtn });
     });
 
-    dom.toggleCoverBtn.addEventListener('click', () => {
-      state.coverVisible = !state.coverVisible;
-      saveState();
-      renderShellPreferences();
+    dom.toggleCoverBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPopover({ type: 'cover-bg', triggerEl: dom.toggleCoverBtn });
     });
 
     dom.toggleWidthBtn.addEventListener('click', () => {
@@ -5092,11 +6938,27 @@
       renderShellPreferences();
     });
 
-    // Cover preset popover
+    // Cover & background popover
     dom.changeCoverBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      openPopover({ type: 'cover', triggerEl: dom.changeCoverBtn });
+      openPopover({ type: 'cover-bg', triggerEl: dom.changeCoverBtn });
     });
+
+    if (dom.coverFileInput) {
+      dom.coverFileInput.addEventListener('change', () => {
+        const file = dom.coverFileInput.files && dom.coverFileInput.files[0];
+        dom.coverFileInput.value = '';
+        if (file) handleCoverImageSelected(file);
+      });
+    }
+
+    if (dom.bgFileInput) {
+      dom.bgFileInput.addEventListener('change', () => {
+        const file = dom.bgFileInput.files && dom.bgFileInput.files[0];
+        dom.bgFileInput.value = '';
+        if (file) handleBgImageSelected(file);
+      });
+    }
 
     // Focus Date picker popover (Page Properties)
     dom.propDateBtn.addEventListener('click', (e) => {
@@ -5303,10 +7165,43 @@
     // Archive clear
     dom.clearArchiveBtn.addEventListener('click', clearCompletedArchive);
 
-    // Notes editors (synced)
+    // Notes editors (synced & multi-folder)
     dom.inlineNotesEditor.addEventListener('input', () => handleNotesInput(dom.inlineNotesEditor));
     dom.fullNotesEditor.addEventListener('input', () => handleNotesInput(dom.fullNotesEditor));
     dom.openFullNotesBtn.addEventListener('click', () => setPage('notes'));
+
+    if (dom.inlineNotesFolderPill) {
+      dom.inlineNotesFolderPill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPopover({ type: 'inline-notes-folder', triggerEl: dom.inlineNotesFolderPill });
+      });
+    }
+
+    if (dom.allFoldersNotesList) {
+      dom.allFoldersNotesList.addEventListener('input', (e) => {
+        const ta = e.target.closest('textarea[data-folder-note-editor]');
+        if (!ta) return;
+        handleFolderNoteCardInput(ta.dataset.folderNoteEditor, ta);
+      });
+
+      dom.allFoldersNotesList.addEventListener('click', (e) => {
+        const openBtn = e.target.closest('[data-open-folder-id]');
+        if (openBtn) {
+          setActiveFolder(openBtn.dataset.openFolderId);
+          return;
+        }
+        const startBtn = e.target.closest('[data-start-folder-note]');
+        if (startBtn) {
+          const fid = startBtn.dataset.startFolderNote;
+          setActiveFolder(fid);
+          window.requestAnimationFrame(() => {
+            if (!dom.fullNotesEditor.hidden) {
+              dom.fullNotesEditor.focus();
+            }
+          });
+        }
+      });
+    }
 
     // Command Palette events
     dom.cmdOverlay.addEventListener('click', (e) => {
@@ -5507,6 +7402,14 @@
         if (activePeekTaskId) {
           e.preventDefault();
           closePeekDrawer();
+          return;
+        }
+        if (folderUiState.creating || folderUiState.editingId || folderUiState.deletingId) {
+          e.preventDefault();
+          folderUiState.creating = false;
+          folderUiState.editingId = null;
+          folderUiState.deletingId = null;
+          renderSidebarFolders();
           return;
         }
         if (dom.appShell.classList.contains('is-mobile-sidebar-open')) {
