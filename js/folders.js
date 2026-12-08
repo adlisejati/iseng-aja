@@ -4,7 +4,7 @@ import {
   FOLDER_ICONS,
   MAX_QUICK_NOTES,
   MAX_NOTE_CHECKLIST_ITEMS,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 import {
   generateId,
   getTodayYMD,
@@ -12,7 +12,7 @@ import {
   formatTimeHHMM,
   autoResizeTextarea,
   normalizeFolderColor,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 import {
   dom,
   state,
@@ -26,7 +26,7 @@ import {
   getDefaultCategoryName,
   addTask,
   syncLegacyNotesFromQuickNotes,
-} from './state.js?v=7';
+} from './state.js?v=8';
 
 // =========================================
 // Folder Lookup & Filtering
@@ -105,17 +105,22 @@ export function sortTasksList(tasks) {
 export function getFilteredTasks() {
   const base = getBaseFilteredTasks();
   const today = getTodayYMD();
-  const dueFiltered = base.filter((task) => {
+  const filtered = base.filter((task) => {
+    if (state.statusFilter === 'active' && task.status === 'done') return false;
+    if (state.statusFilter === 'todo' && task.status !== 'todo') return false;
+    if (state.statusFilter === 'in-progress' && task.status !== 'in-progress') return false;
+    if (state.statusFilter === 'done' && task.status !== 'done') return false;
     if (state.dueFilter === 'today') return task.dueDate === today;
     if (state.dueFilter === 'overdue') return isTaskOverdue(task);
     return true;
   });
-  return sortTasksList(dueFiltered);
+  return sortTasksList(filtered);
 }
 
 export function hasActiveDatabaseFilters() {
   return (
     state.categoryFilter !== 'all' ||
+    state.statusFilter !== 'all' ||
     state.dueFilter !== 'all' ||
     ui.searchQuery.trim().length > 0
   );
@@ -124,6 +129,10 @@ export function hasActiveDatabaseFilters() {
 export function getActiveFilterDescription() {
   const parts = [];
   if (state.categoryFilter !== 'all') parts.push(`Kategori: ${state.categoryFilter}`);
+  if (state.statusFilter === 'active') parts.push('Status: Aktif');
+  else if (state.statusFilter === 'todo') parts.push('Status: Belum Mulai');
+  else if (state.statusFilter === 'in-progress') parts.push('Status: Sedang Dikerjakan');
+  else if (state.statusFilter === 'done') parts.push('Status: Selesai');
   if (state.dueFilter === 'today') parts.push('Tenggat: Hari Ini');
   else if (state.dueFilter === 'overdue') parts.push('Tenggat: Terlambat');
   if (ui.searchQuery.trim()) parts.push(`Pencarian: "${ui.searchQuery.trim()}"`);
@@ -134,9 +143,11 @@ export function getActiveFilterDescription() {
 export function resetDatabaseFilters() {
   const changed =
     state.categoryFilter !== 'all' ||
+    state.statusFilter !== 'all' ||
     state.dueFilter !== 'all' ||
     ui.searchQuery.length > 0;
   state.categoryFilter = 'all';
+  state.statusFilter = 'all';
   state.dueFilter = 'all';
   ui.searchQuery = '';
   if (dom.dbSearchInput) dom.dbSearchInput.value = '';

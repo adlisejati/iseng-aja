@@ -18,30 +18,35 @@ import {
   ACCENTS,
   SORT_MODES,
   MONTHS_FULL_ID,
+  MONTHS_SHORT_ID,
   WEEKDAYS_SHORT_ID,
   PROFILE_ROLES,
   PROFILE_LINK_KEYS,
   TOAST_DURATION_MS,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 import {
   formatIndonesianDate,
   formatTimeHHMM,
   getStatusLabel,
   autoResizeTextarea,
   isValidYMD,
+  toYMD,
   parseYMD,
   addDaysYMD,
   getTodayYMD,
+  getTimeOfDayGreeting,
   isTaskOverdue,
   formatShortDueDate,
   getMonthGridCells,
   resolveQuickDueDate,
   getRecurrenceLabel,
+  createEl,
   createCategoryPillContent,
   normalizeHexColor,
   computeAccentTokens,
   isPresetFolderColor,
   isPresetCategoryColor,
+  resolveCategoryColorValue,
   applyFolderDotStyle,
   applyCategoryPillStyle,
   applyCategoryDotStyle,
@@ -77,9 +82,11 @@ import {
   iconSearch,
   iconTasksDoc,
   iconNotesDoc,
+  iconMinimize2,
+  iconMaximize2,
   createFolderIcon,
   createFolderDot,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 import {
   dom,
   state,
@@ -118,7 +125,7 @@ import {
   updateCategory,
   deleteCategory,
   exportBackup,
-} from './state.js?v=7';
+} from './state.js?v=8';
 import {
   getFolderById,
   getActiveFolder,
@@ -139,14 +146,14 @@ import {
   updateFolder,
   deleteFolder,
   updateTaskFolder,
-} from './folders.js?v=7';
+} from './folders.js?v=8';
 import {
   focusTimer,
   renderFocusMiniPill,
   renderFocusMode,
   openFocusMode,
   closeFocusMode,
-} from './focus.js?v=7';
+} from './focus.js?v=8';
 import {
   getDayMeta,
   renderSchedulePage,
@@ -156,7 +163,7 @@ import {
   openScheduleFormDrawer,
   closeSchedulePeekDrawer,
   buildScheduleTimePopover,
-} from './schedule.js?v=7';
+} from './schedule.js?v=8';
 
 // =========================================
 // Toast Notifications
@@ -803,8 +810,23 @@ export function renderDashboardStats() {
 
   const collapsed = Boolean(state.statsCollapsed);
   dom.statsPanel.classList.toggle('is-collapsed', collapsed);
-  dom.statsPanelToggle.setAttribute('aria-expanded', String(!collapsed));
-  dom.statsPanelBody.hidden = collapsed;
+  if (dom.statsPanelToggle) {
+    dom.statsPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+  if (dom.statsToggleLabel) {
+    dom.statsToggleLabel.textContent = collapsed ? 'Perluas' : 'Ringkas';
+  }
+  if (dom.statsToggleIcon) {
+    dom.statsToggleIcon.replaceChildren(collapsed ? iconMaximize2(16) : iconMinimize2(16));
+  }
+  if (dom.statsPanelBody) dom.statsPanelBody.hidden = collapsed;
+  if (dom.statsCompactStrip) dom.statsCompactStrip.hidden = !collapsed;
+
+  const activeFolder = getActiveFolder();
+  if (dom.dashScopeBadge) {
+    dom.dashScopeBadge.hidden = !activeFolder;
+    dom.dashScopeBadge.textContent = activeFolder ? activeFolder.name : '';
+  }
 
   const scoped = getScopedTasks();
   const total = scoped.length;
@@ -813,27 +835,179 @@ export function renderDashboardStats() {
   const todoCount = scoped.filter((t) => t.status === 'todo').length;
   const incompleteCount = todoCount + inProgressCount;
   const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+  const isAllDone = total > 0 && percent === 100;
+  const todayYMD = getTodayYMD();
   const overdueCount = scoped.filter(isTaskOverdue).length;
+  const dueTodayIncomplete = scoped.filter((t) => t.status !== 'done' && t.dueDate === todayYMD).length;
   const todayFocus = getTodayFocusStats();
 
-  dom.statsCollapsedSummary.textContent = `${percent}% selesai · ${todayFocus.minutes} mnt fokus`;
+  // Compact Mode Strip
+  if (dom.dashCompactBarFill) {
+    dom.dashCompactBarFill.style.width = `${percent}%`;
+    dom.dashCompactBarFill.classList.toggle('is-complete', isAllDone);
+  }
+  if (dom.dashCompactPct) dom.dashCompactPct.textContent = `${percent}%`;
+  if (dom.dashCompactActive) dom.dashCompactActive.textContent = String(incompleteCount);
+  if (dom.dashCompactOverdue) dom.dashCompactOverdue.textContent = String(overdueCount);
+  if (dom.dashCompactFocus) dom.dashCompactFocus.textContent = `${todayFocus.minutes} mnt`;
 
-  dom.dashStatDone.textContent = String(doneCount);
-  dom.dashStatDonePct.textContent = `${percent}%`;
-  dom.dashStatDoneSub.textContent = `dari ${total} total tugas`;
+  if (dom.dashCompactActiveBtn) {
+    const activeOn = state.statusFilter === 'active';
+    dom.dashCompactActiveBtn.classList.toggle('is-filter-active', activeOn);
+    dom.dashCompactActiveBtn.setAttribute('aria-pressed', String(activeOn));
+  }
+  if (dom.dashCompactOverdueBtn) {
+    dom.dashCompactOverdueBtn.classList.toggle('has-overdue', overdueCount > 0);
+    dom.dashCompactOverdueBtn.classList.toggle('is-filter-active', state.dueFilter === 'overdue');
+    dom.dashCompactOverdueBtn.setAttribute('aria-pressed', String(state.dueFilter === 'overdue'));
+  }
 
-  dom.dashStatIncomplete.textContent = String(incompleteCount);
-  dom.dashStatIncompleteSub.textContent = `${todoCount} To Do · ${inProgressCount} In Progress`;
+  // Hero Circular Progress Ring (r=36 -> circumference 226.19)
+  const RING_CIRCUMFERENCE = 226.19;
+  const dashOffset = RING_CIRCUMFERENCE * (1 - percent / 100);
+  if (dom.dashHeroRingFill) {
+    dom.dashHeroRingFill.style.strokeDashoffset = dashOffset.toFixed(2);
+    dom.dashHeroRingFill.classList.toggle('is-complete', isAllDone);
+  }
+  if (dom.dashHeroRingSvg) {
+    dom.dashHeroRingSvg.setAttribute(
+      'aria-label',
+      `Progres penyelesaian tugas ${percent} persen (${doneCount} dari ${total})`
+    );
+  }
+  if (dom.dashHeroPct) dom.dashHeroPct.textContent = `${percent}%`;
+  if (dom.dashHeroRatio) dom.dashHeroRatio.textContent = `${doneCount} / ${total} tugas`;
 
-  dom.dashStatOverdue.textContent = String(overdueCount);
-  dom.dashStatOverdueCard.classList.toggle('has-overdue', overdueCount > 0);
-  dom.dashStatOverdueCard.classList.toggle('is-filter-active', state.dueFilter === 'overdue');
-  dom.dashStatOverdueSub.textContent =
-    overdueCount > 0 ? 'Klik untuk filter tugas terlambat' : 'Semua tepat waktu';
+  // Time-of-day greeting + contextual summary
+  const rawProfileName = state.profile && typeof state.profile.name === 'string' ? state.profile.name.trim() : '';
+  const hasCustomName = rawProfileName && rawProfileName !== 'Pengguna';
+  const greetingBase = getTimeOfDayGreeting();
+  if (dom.dashHeroGreeting) {
+    dom.dashHeroGreeting.textContent = hasCustomName ? `${greetingBase}, ${rawProfileName}` : greetingBase;
+  }
+  if (dom.dashHeroContext) {
+    let contextLine = '';
+    if (total === 0) {
+      contextLine = activeFolder
+        ? `Folder "${activeFolder.name}" masih kosong. Ketik di Quick-Add Bar atau tekan N untuk mulai.`
+        : 'Workspace masih bersih. Tambahkan tugas pertama Anda di daftar kegiatan.';
+    } else if (isAllDone) {
+      contextLine = 'Semua selesai tepat waktu. Progres pada folder ini telah mencapai 100%.';
+    } else if (overdueCount > 0 && dueTodayIncomplete > 0) {
+      contextLine = `${dueTodayIncomplete} tugas jatuh tempo hari ini · ${overdueCount} tugas melewati tenggat.`;
+    } else if (overdueCount > 0) {
+      contextLine = `${overdueCount} tugas melewati tenggat · ${incompleteCount} tugas masih aktif.`;
+    } else if (dueTodayIncomplete > 0) {
+      contextLine = `${dueTodayIncomplete} tugas jatuh tempo hari ini · semua masih tepat waktu.`;
+    } else {
+      contextLine = `${incompleteCount} tugas aktif dalam daftar · semua berjalan tepat waktu.`;
+    }
+    dom.dashHeroContext.textContent = contextLine;
+  }
 
-  dom.dashStatFocusMins.textContent = `${todayFocus.minutes} mnt`;
-  dom.dashStatFocusSessions.textContent = `${todayFocus.sessions} sesi hari ini`;
+  // Interactive Metric Cards
+  if (dom.dashStatIncomplete) dom.dashStatIncomplete.textContent = String(incompleteCount);
+  if (dom.dashStatIncompleteSub) {
+    dom.dashStatIncompleteSub.textContent = `${todoCount} To Do · ${inProgressCount} In Progress`;
+  }
+  if (dom.dashStatActiveCard) {
+    const isActiveFilterOn = state.statusFilter === 'active';
+    dom.dashStatActiveCard.classList.toggle('is-filter-active', isActiveFilterOn);
+    dom.dashStatActiveCard.setAttribute('aria-pressed', String(isActiveFilterOn));
+  }
 
+  if (dom.dashStatOverdue) dom.dashStatOverdue.textContent = String(overdueCount);
+  if (dom.dashStatOverdueCard) {
+    dom.dashStatOverdueCard.classList.toggle('has-overdue', overdueCount > 0);
+    dom.dashStatOverdueCard.classList.toggle('is-filter-active', state.dueFilter === 'overdue');
+    dom.dashStatOverdueCard.setAttribute('aria-pressed', String(state.dueFilter === 'overdue'));
+  }
+  if (dom.dashStatOverdueSub) {
+    dom.dashStatOverdueSub.textContent =
+      overdueCount > 0 ? 'Klik untuk filter tugas terlambat' : 'Semua tepat waktu';
+  }
+
+  if (dom.dashStatFocusMins) dom.dashStatFocusMins.textContent = `${todayFocus.minutes} mnt`;
+  if (dom.dashStatFocusSessions) {
+    dom.dashStatFocusSessions.textContent = `${todayFocus.sessions} sesi hari ini · Buka Fokus`;
+  }
+
+  // 7-Day Activity Rhythm Strip
+  if (dom.dashRhythmBars) {
+    const completedByYMD = {};
+    scoped.forEach((task) => {
+      if (task.status === 'done' && typeof task.completedAt === 'number' && Number.isFinite(task.completedAt)) {
+        const ymd = toYMD(new Date(task.completedAt));
+        completedByYMD[ymd] = (completedByYMD[ymd] || 0) + 1;
+      }
+    });
+
+    const days = [];
+    for (let offset = -6; offset <= 0; offset += 1) {
+      const ymd = addDaysYMD(todayYMD, offset);
+      const dt = parseYMD(ymd);
+      const weekdayIdx = (dt.getDay() + 6) % 7;
+      const dayLabel = WEEKDAYS_SHORT_ID[weekdayIdx];
+      const dateShort = `${dt.getDate()} ${MONTHS_SHORT_ID[dt.getMonth()]}`;
+      const doneDay = completedByYMD[ymd] || 0;
+      const logMins =
+        state.dailyFocusLog && Number.isFinite(state.dailyFocusLog[ymd]) ? state.dailyFocusLog[ymd] : 0;
+      const statMins =
+        state.focusStats && state.focusStats[ymd] && Number.isFinite(state.focusStats[ymd].minutes)
+          ? state.focusStats[ymd].minutes
+          : 0;
+      const focusMins = Math.max(logMins, statMins);
+      const score = doneDay * 15 + focusMins;
+      days.push({
+        ymd,
+        dayLabel,
+        dateShort,
+        doneDay,
+        focusMins,
+        score,
+        isToday: ymd === todayYMD,
+      });
+    }
+
+    const maxScore = Math.max(1, ...days.map((d) => d.score));
+    const totalDone7 = days.reduce((acc, d) => acc + d.doneDay, 0);
+    const totalFocus7 = days.reduce((acc, d) => acc + d.focusMins, 0);
+    const defaultDetail =
+      totalDone7 > 0 || totalFocus7 > 0
+        ? `7 hari: ${totalDone7} selesai · ${totalFocus7} mnt`
+        : 'Belum ada aktivitas 7 hari';
+
+    if (dom.dashRhythmDetail) {
+      dom.dashRhythmDetail.textContent = defaultDetail;
+    }
+    dom.dashRhythmBars.dataset.defaultDetail = defaultDetail;
+    dom.dashRhythmBars.replaceChildren();
+
+    days.forEach((d) => {
+      const detailText = `${d.dayLabel} ${d.dateShort}: ${d.doneDay} selesai · ${d.focusMins} mnt`;
+      const barHeight = d.score === 0 ? '4px' : `${Math.max(18, Math.round((d.score / maxScore) * 100))}%`;
+      const barEl = createEl('span', {
+        className: `dash-rhythm-bar${d.score === 0 ? ' is-empty' : ''}`,
+      });
+      barEl.style.height = barHeight;
+
+      const colBtn = createEl(
+        'button',
+        {
+          type: 'button',
+          className: `dash-rhythm-col${d.isToday ? ' is-today' : ''}`,
+          title: detailText,
+          dataset: { detail: detailText, ymd: d.ymd },
+          attrs: { 'aria-label': detailText },
+        },
+        createEl('span', { className: 'dash-rhythm-track' }, barEl),
+        createEl('span', { className: 'dash-rhythm-day', text: d.dayLabel })
+      );
+      dom.dashRhythmBars.appendChild(colBtn);
+    });
+  }
+
+  // Segmented Status Proportion Bar & Interactive Legend
   const donePct = total === 0 ? 0 : (doneCount / total) * 100;
   const progressPct = total === 0 ? 0 : (inProgressCount / total) * 100;
   const todoPct = total === 0 ? 0 : Math.max(0, 100 - donePct - progressPct);
@@ -853,40 +1027,77 @@ export function renderDashboardStats() {
     `Proporsi status: ${doneCount} selesai, ${inProgressCount} sedang dikerjakan, ${todoCount} belum mulai`
   );
 
+  if (dom.dashStackedLegend) {
+    dom.dashStackedLegend.querySelectorAll('.dash-legend-btn[data-status-filter]').forEach((btn) => {
+      const active = btn.dataset.statusFilter === state.statusFilter;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  // Category Progress Grid (Custom --cat-color, click-to-filter)
   dom.dashCatSummary.replaceChildren();
-  state.categories.forEach((catObj) => {
+  if (total === 0) {
+    if (dom.dashCatHint) dom.dashCatHint.hidden = true;
+    dom.dashCatSummary.appendChild(
+      createEl('div', {
+        className: 'dash-cat-empty',
+        text: 'Belum ada tugas untuk dirangkum per kategori.',
+      })
+    );
+    return;
+  }
+
+  const relevantCats = state.categories
+    .map((catObj, idx) => {
+      const catTasks = scoped.filter((t) => t.category === catObj.name);
+      return { catObj, catTasks, idx };
+    })
+    .filter(({ catObj, catTasks }) => catTasks.length > 0 || state.categoryFilter === catObj.name)
+    .sort((a, b) => b.catTasks.length - a.catTasks.length || a.idx - b.idx);
+
+  if (dom.dashCatHint) dom.dashCatHint.hidden = relevantCats.length === 0;
+
+  relevantCats.forEach(({ catObj, catTasks }) => {
     const cat = catObj.name;
-    const catTasks = scoped.filter((t) => t.category === cat);
     const catDone = catTasks.filter((t) => t.status === 'done').length;
-    const catIncomplete = catTasks.length - catDone;
     const catPct = catTasks.length === 0 ? 0 : Math.round((catDone / catTasks.length) * 100);
+    const isActive = state.categoryFilter === cat;
 
-    const item = document.createElement('div');
-    item.className = 'dash-cat-item';
-
-    const top = document.createElement('div');
-    top.className = 'dash-cat-top';
-
-    const pill = document.createElement('span');
-    applyCategoryPillStyle(pill, catObj.color, state.theme);
-    pill.appendChild(createCategoryPillContent(cat));
-
-    const counts = document.createElement('span');
-    counts.className = 'dash-cat-counts mono';
-    counts.textContent = `${catDone} selesai · ${catIncomplete} belum`;
-
-    top.appendChild(pill);
-    top.appendChild(counts);
-
-    const track = document.createElement('div');
-    track.className = 'dash-cat-track';
-    const fill = document.createElement('div');
-    applyCategoryBarStyle(fill, catObj.color, state.theme, 'dash-cat-fill');
-    fill.style.width = `${catPct}%`;
-    track.appendChild(fill);
-
-    item.appendChild(top);
-    item.appendChild(track);
+    const item = createEl(
+      'button',
+      {
+        type: 'button',
+        className: `dash-cat-item${isActive ? ' is-active' : ''}`,
+        title: isActive ? `Hapus filter kategori ${cat}` : `Filter tugas kategori ${cat}`,
+        dataset: { category: cat },
+        attrs: { 'aria-pressed': String(isActive) },
+      },
+      createEl(
+        'div',
+        { className: 'dash-cat-top' },
+        createEl(
+          'span',
+          { className: 'dash-cat-name-wrap' },
+          createEl('span', { className: 'dash-cat-dot', attrs: { 'aria-hidden': 'true' } }),
+          createEl('span', { className: 'dash-cat-name', text: cat })
+        ),
+        createEl('span', {
+          className: 'dash-cat-counts mono',
+          text: `${catDone} / ${catTasks.length}`,
+        })
+      ),
+      createEl(
+        'div',
+        { className: 'dash-cat-track' },
+        (() => {
+          const fill = createEl('div', { className: 'dash-cat-fill' });
+          fill.style.width = `${catPct}%`;
+          return fill;
+        })()
+      )
+    );
+    item.style.setProperty('--cat-color', resolveCategoryColorValue(catObj.color, state.theme));
     dom.dashCatSummary.appendChild(item);
   });
 }
@@ -957,6 +1168,18 @@ export function renderDatabase() {
   const totalOverdue = scoped.filter(isTaskOverdue).length;
   dom.overdueIndicator.hidden = totalOverdue === 0;
   dom.overdueIndicatorText.textContent = `${totalOverdue} tugas terlambat`;
+
+  if (dom.statusFilterIndicator && dom.statusFilterIndicatorText) {
+    const statusLabels = {
+      active: 'Status: Aktif',
+      todo: 'Status: Belum Mulai',
+      'in-progress': 'Status: Sedang Dikerjakan',
+      done: 'Status: Selesai',
+    };
+    const label = statusLabels[state.statusFilter] || '';
+    dom.statusFilterIndicator.hidden = !label;
+    dom.statusFilterIndicatorText.textContent = label;
+  }
 
   const unarchivedDoneCount = scoped.filter((t) => t.status === 'done' && !t.archived).length;
   const showArchiveBtn =
@@ -4192,6 +4415,7 @@ export function jumpToTask(taskId) {
 
   state.activePage = 'tasks';
   state.categoryFilter = 'all';
+  state.statusFilter = 'all';
   state.dueFilter = 'all';
   ui.searchQuery = '';
   dom.dbSearchInput.value = '';
@@ -4456,8 +4680,8 @@ export function buildCommandItems(query) {
     },
     {
       group: 'Aksi & Fokus',
-      title: state.statsCollapsed ? 'Tampilkan Ringkasan Statistik' : 'Lipat Ringkasan Statistik',
-      keywords: 'statistik ringkasan stats dashboard',
+      title: state.statsCollapsed ? 'Perluas Ringkasan Dashboard' : 'Ringkas Dashboard',
+      keywords: 'statistik ringkasan stats dashboard compact ringkas',
       meta: 'Toggle',
       icon: 'layout',
       run: () => {

@@ -2,7 +2,7 @@ import {
   DUE_FILTERS,
   KEYBOARD_SHORTCUTS,
   MAX_PRIORITIES,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 import {
   autoResizeTextarea,
   getStatusLabel,
@@ -10,7 +10,7 @@ import {
   isMobileViewport,
   parseYMD,
   sanitizeLinkURL,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 import {
   dom,
   initDom,
@@ -42,7 +42,7 @@ import {
   setPage,
   setView,
   setSidebarAccentTint,
-} from './state.js?v=7';
+} from './state.js?v=8';
 import {
   flushPendingNotesSave,
   getActiveInlineNotesFolderId,
@@ -59,7 +59,7 @@ import {
   convertNoteToTask,
   resetDatabaseFilters,
   setActiveFolder,
-} from './folders.js?v=7';
+} from './folders.js?v=8';
 import {
   focusTimer,
   unlockFocusAudio,
@@ -76,7 +76,7 @@ import {
   renderFocusMiniPill,
   openFocusMode,
   closeFocusMode,
-} from './focus.js?v=7';
+} from './focus.js?v=8';
 import {
   bindScheduleEvents,
   startScheduleLiveTicker,
@@ -85,7 +85,7 @@ import {
   openSchedulePeekDrawer,
   openScheduleFormDrawer,
   closeSchedulePeekDrawer,
-} from './schedule.js?v=7';
+} from './schedule.js?v=8';
 import {
   clearAllToasts,
   showToast,
@@ -129,7 +129,7 @@ import {
   closeShortcutsModal,
   closeMobileSidebar,
   renderAll,
-} from './render.js?v=7';
+} from './render.js?v=8';
 
 // =========================================
 // Delegated Task Interactions
@@ -874,24 +874,133 @@ function bindEvents() {
   bindPeekEvents();
   bindQuickAddEvents();
 
+  const scrollToDatabaseSection = () => {
+    const dbSection = dom.pageTasks && dom.pageTasks.querySelector('.database-section');
+    if (dbSection) {
+      dbSection.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  };
+
+  const toggleActiveStatusFilter = () => {
+    const nextStatus = state.statusFilter === 'active' ? 'all' : 'active';
+    state.statusFilter = nextStatus;
+    if (nextStatus === 'active' && state.dueFilter === 'overdue') {
+      state.dueFilter = 'all';
+    }
+    saveStateSilent();
+    renderAll();
+    if (nextStatus === 'active') {
+      scrollToDatabaseSection();
+    }
+  };
+
+  const toggleOverdueFilter = () => {
+    const nextFilter = state.dueFilter === 'overdue' ? 'all' : 'overdue';
+    state.dueFilter = nextFilter;
+    if (nextFilter === 'overdue' && state.statusFilter !== 'all') {
+      state.statusFilter = 'all';
+    }
+    saveStateSilent();
+    renderAll();
+    if (nextFilter === 'overdue') {
+      scrollToDatabaseSection();
+    }
+  };
+
   dom.statsPanelToggle.addEventListener('click', () => {
     state.statsCollapsed = !state.statsCollapsed;
     saveStateSilent();
     renderDashboardStats();
   });
 
-  dom.dashStatOverdueCard.addEventListener('click', () => {
-    const nextFilter = state.dueFilter === 'overdue' ? 'all' : 'overdue';
-    state.dueFilter = nextFilter;
-    saveStateSilent();
-    renderAll();
-    if (nextFilter === 'overdue') {
-      const dbSection = dom.pageTasks.querySelector('.database-section');
-      if (dbSection) {
-        dbSection.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (dom.dashStatActiveCard) {
+    dom.dashStatActiveCard.addEventListener('click', toggleActiveStatusFilter);
+  }
+  if (dom.dashCompactActiveBtn) {
+    dom.dashCompactActiveBtn.addEventListener('click', toggleActiveStatusFilter);
+  }
+
+  dom.dashStatOverdueCard.addEventListener('click', toggleOverdueFilter);
+  if (dom.dashCompactOverdueBtn) {
+    dom.dashCompactOverdueBtn.addEventListener('click', toggleOverdueFilter);
+  }
+
+  if (dom.dashStatFocusCard) {
+    dom.dashStatFocusCard.addEventListener('click', () => openFocusMode());
+  }
+  if (dom.dashCompactFocusBtn) {
+    dom.dashCompactFocusBtn.addEventListener('click', () => openFocusMode());
+  }
+
+  if (dom.dashStackedLegend) {
+    dom.dashStackedLegend.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-legend-btn[data-status-filter]');
+      if (!btn) return;
+      const targetStatus = btn.dataset.statusFilter;
+      const nextStatus = state.statusFilter === targetStatus ? 'all' : targetStatus;
+      state.statusFilter = nextStatus;
+      if (nextStatus === 'done' && state.dueFilter === 'overdue') {
+        state.dueFilter = 'all';
       }
-    }
-  });
+      saveStateSilent();
+      renderAll();
+      if (nextStatus !== 'all') {
+        scrollToDatabaseSection();
+      }
+    });
+  }
+
+  if (dom.dashCatSummary) {
+    dom.dashCatSummary.addEventListener('click', (e) => {
+      const card = e.target.closest('.dash-cat-item[data-category]');
+      if (!card) return;
+      const cat = card.dataset.category;
+      const nextCat = state.categoryFilter === cat ? 'all' : cat;
+      state.categoryFilter = nextCat;
+      saveStateSilent();
+      renderAll();
+      if (nextCat !== 'all') {
+        scrollToDatabaseSection();
+      }
+    });
+  }
+
+  if (dom.dashRhythmBars && dom.dashRhythmDetail) {
+    const showRhythmBarDetail = (colEl) => {
+      if (!colEl || !colEl.dataset.detail) return;
+      dom.dashRhythmDetail.textContent = colEl.dataset.detail;
+      dom.dashRhythmBars.querySelectorAll('.dash-rhythm-col.is-active-bar').forEach((el) => {
+        if (el !== colEl) el.classList.remove('is-active-bar');
+      });
+      colEl.classList.add('is-active-bar');
+    };
+
+    const resetRhythmDetail = () => {
+      dom.dashRhythmDetail.textContent = dom.dashRhythmBars.dataset.defaultDetail || '';
+      dom.dashRhythmBars.querySelectorAll('.dash-rhythm-col.is-active-bar').forEach((el) => {
+        el.classList.remove('is-active-bar');
+      });
+    };
+
+    dom.dashRhythmBars.addEventListener('mouseover', (e) => {
+      const col = e.target.closest('.dash-rhythm-col');
+      if (col) showRhythmBarDetail(col);
+    });
+    dom.dashRhythmBars.addEventListener('focusin', (e) => {
+      const col = e.target.closest('.dash-rhythm-col');
+      if (col) showRhythmBarDetail(col);
+    });
+    dom.dashRhythmBars.addEventListener('click', (e) => {
+      const col = e.target.closest('.dash-rhythm-col');
+      if (col) showRhythmBarDetail(col);
+    });
+    dom.dashRhythmBars.addEventListener('mouseleave', resetRhythmDetail);
+    dom.dashRhythmBars.addEventListener('focusout', (e) => {
+      if (!dom.dashRhythmBars.contains(e.relatedTarget)) {
+        resetRhythmDetail();
+      }
+    });
+  }
 
   dom.priorityAddSlot.addEventListener('click', (e) => {
     if (!e.target.closest('.ghost-row-btn')) return;
@@ -956,15 +1065,22 @@ function bindEvents() {
     const next = chip.dataset.dueFilter;
     if (!DUE_FILTERS.includes(next) || state.dueFilter === next) return;
     state.dueFilter = next;
+    if (next === 'overdue' && state.statusFilter === 'done') {
+      state.statusFilter = 'all';
+    }
     saveStateSilent();
-    renderDatabase();
+    renderAll();
   });
 
-  dom.overdueIndicator.addEventListener('click', () => {
-    state.dueFilter = state.dueFilter === 'overdue' ? 'all' : 'overdue';
-    saveStateSilent();
-    renderDatabase();
-  });
+  if (dom.statusFilterIndicator) {
+    dom.statusFilterIndicator.addEventListener('click', () => {
+      state.statusFilter = 'all';
+      saveStateSilent();
+      renderAll();
+    });
+  }
+
+  dom.overdueIndicator.addEventListener('click', toggleOverdueFilter);
 
   dom.dbSearchInput.addEventListener('input', () => {
     ui.searchQuery = dom.dbSearchInput.value;

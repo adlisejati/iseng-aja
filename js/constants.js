@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 export const STORAGE_KEY = 'daily_workspace_notion_v2';
 export const MAX_PRIORITIES = 3;
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -121,6 +121,7 @@ export const SORT_MODES = [
 ];
 
 export const DUE_FILTERS = ['all', 'today', 'overdue'];
+export const STATUS_FILTERS = ['all', 'active', 'todo', 'in-progress', 'done'];
 export const MAX_SUBTASKS = 100;
 
 export const MONTHS_FULL_ID = [

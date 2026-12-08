@@ -25,6 +25,7 @@ import {
   ACCENTS,
   SORT_MODES,
   DUE_FILTERS,
+  STATUS_FILTERS,
   MAX_SUBTASKS,
   PROFILE_ROLES,
   PROFILE_LINK_KEYS,
@@ -42,7 +43,7 @@ import {
   MAX_BACKUP_TASKS,
   DEFAULT_SIDEBAR_ACCENT_TINT,
   MAX_SCHEDULE_ITEMS,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 import {
   generateId,
   sanitizeLinkURL,
@@ -58,7 +59,7 @@ import {
   normalizeTimeHHMM,
   parseTimeToMinutes,
   getLocalDayOfWeek,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 
 // =========================================
 // DOM Cache & UI Hook Registry
@@ -150,18 +151,37 @@ export function initDom() {
 
     statsPanel: byId('stats-panel'),
     statsPanelToggle: byId('stats-panel-toggle'),
-    statsCollapsedSummary: byId('stats-collapsed-summary'),
+    statsToggleIcon: byId('stats-toggle-icon'),
+    statsToggleLabel: byId('stats-toggle-label'),
+    dashScopeBadge: byId('dash-scope-badge'),
+    statsCompactStrip: byId('stats-compact-strip'),
+    dashCompactBarFill: byId('dash-compact-bar-fill'),
+    dashCompactPct: byId('dash-compact-pct'),
+    dashCompactActiveBtn: byId('dash-compact-active-btn'),
+    dashCompactActive: byId('dash-compact-active'),
+    dashCompactOverdueBtn: byId('dash-compact-overdue-btn'),
+    dashCompactOverdue: byId('dash-compact-overdue'),
+    dashCompactFocusBtn: byId('dash-compact-focus-btn'),
+    dashCompactFocus: byId('dash-compact-focus'),
     statsPanelBody: byId('stats-panel-body'),
-    dashStatDone: byId('dash-stat-done'),
-    dashStatDonePct: byId('dash-stat-done-pct'),
-    dashStatDoneSub: byId('dash-stat-done-sub'),
+    dashHeroRingSvg: byId('dash-hero-ring-svg'),
+    dashHeroRingFill: byId('dash-hero-ring-fill'),
+    dashHeroPct: byId('dash-hero-pct'),
+    dashHeroRatio: byId('dash-hero-ratio'),
+    dashHeroGreeting: byId('dash-hero-greeting'),
+    dashHeroContext: byId('dash-hero-context'),
+    dashRhythmDetail: byId('dash-rhythm-detail'),
+    dashRhythmBars: byId('dash-rhythm-bars'),
+    dashStatActiveCard: byId('dash-stat-active-card'),
     dashStatIncomplete: byId('dash-stat-incomplete'),
     dashStatIncompleteSub: byId('dash-stat-incomplete-sub'),
     dashStatOverdueCard: byId('dash-stat-overdue-card'),
     dashStatOverdue: byId('dash-stat-overdue'),
     dashStatOverdueSub: byId('dash-stat-overdue-sub'),
+    dashStatFocusCard: byId('dash-stat-focus-card'),
     dashStatFocusMins: byId('dash-stat-focus-mins'),
     dashStatFocusSessions: byId('dash-stat-focus-sessions'),
+    dashStackedLegend: byId('dash-stacked-legend'),
     dashStackedBar: byId('dash-stacked-bar'),
     dashSegDone: byId('dash-seg-done'),
     dashSegProgress: byId('dash-seg-progress'),
@@ -169,6 +189,7 @@ export function initDom() {
     dashSegDoneCount: byId('dash-seg-done-count'),
     dashSegProgressCount: byId('dash-seg-progress-count'),
     dashSegTodoCount: byId('dash-seg-todo-count'),
+    dashCatHint: byId('dash-cat-hint'),
     dashCatSummary: byId('dash-cat-summary'),
 
     viewTabs: document.querySelectorAll('.view-tab'),
@@ -181,6 +202,8 @@ export function initDom() {
     dueCountAll: byId('due-count-all'),
     dueCountToday: byId('due-count-today'),
     dueCountOverdue: byId('due-count-overdue'),
+    statusFilterIndicator: byId('status-filter-indicator'),
+    statusFilterIndicatorText: byId('status-filter-indicator-text'),
     overdueIndicator: byId('overdue-indicator'),
     overdueIndicatorText: byId('overdue-indicator-text'),
     quickAddBar: byId('quick-add-bar'),
@@ -524,6 +547,30 @@ export function normalizeFocusStats(raw) {
       result[dateKey] = { minutes, sessions };
     }
   });
+  return result;
+}
+
+export function normalizeDailyFocusLog(rawLog, focusStats = {}) {
+  const result = {};
+  if (rawLog && typeof rawLog === 'object' && !Array.isArray(rawLog)) {
+    Object.keys(rawLog).forEach((dateKey) => {
+      if (!isValidYMD(dateKey)) return;
+      const rawMins = rawLog[dateKey];
+      const mins = Number.isFinite(rawMins) ? Math.max(0, Math.min(1440, Math.round(rawMins))) : 0;
+      if (mins > 0) {
+        result[dateKey] = mins;
+      }
+    });
+  }
+  if (focusStats && typeof focusStats === 'object' && !Array.isArray(focusStats)) {
+    Object.entries(focusStats).forEach(([dateKey, entry]) => {
+      if (!isValidYMD(dateKey) || !entry || typeof entry !== 'object') return;
+      const statMins = Number.isFinite(entry.minutes) ? Math.max(0, Math.min(1440, Math.round(entry.minutes))) : 0;
+      if (statMins > 0) {
+        result[dateKey] = Math.max(result[dateKey] || 0, statMins);
+      }
+    });
+  }
   return result;
 }
 
@@ -889,6 +936,10 @@ export function normalizeStateObject(parsed) {
             isPriority: Boolean(item.isPriority),
             archived: resolvedStatus === 'done' && Boolean(item.archived),
             createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+            completedAt:
+              resolvedStatus === 'done' && typeof item.completedAt === 'number' && Number.isFinite(item.completedAt)
+                ? item.completedAt
+                : null,
             notes: typeof item.notes === 'string' ? item.notes : '',
             subtasks: normalizeSubtasks(item.subtasks),
           };
@@ -926,6 +977,17 @@ export function normalizeStateObject(parsed) {
       ? parsed.scheduleShowSunday
       : classSchedule.some((c) => c.day === 7);
 
+  const focusStats = normalizeFocusStats(parsed.focusStats);
+  const dailyFocusLog = normalizeDailyFocusLog(parsed.dailyFocusLog, focusStats);
+  Object.entries(dailyFocusLog).forEach(([ymd, mins]) => {
+    const existing = focusStats[ymd];
+    if (!existing) {
+      focusStats[ymd] = { minutes: mins, sessions: 0 };
+    } else if (mins > existing.minutes) {
+      existing.minutes = mins;
+    }
+  });
+
   const normalized = {
     pageTitle: typeof parsed.pageTitle === 'string' && parsed.pageTitle.trim() ? parsed.pageTitle.trim() : 'Daily Tasks',
     notesTitle: typeof parsed.notesTitle === 'string' && parsed.notesTitle.trim() ? parsed.notesTitle.trim() : 'Catatan Kilat',
@@ -952,6 +1014,7 @@ export function normalizeStateObject(parsed) {
         : DEFAULT_SIDEBAR_ACCENT_TINT,
     scheduleShowSunday,
     sortMode: SORT_MODES.some((s) => s.key === parsed.sortMode) ? parsed.sortMode : 'manual',
+    statusFilter: STATUS_FILTERS.includes(parsed.statusFilter) ? parsed.statusFilter : 'all',
     dueFilter: DUE_FILTERS.includes(parsed.dueFilter) ? parsed.dueFilter : 'all',
     statsCollapsed: Boolean(parsed.statsCollapsed),
     focusSoundEnabled: typeof parsed.focusSoundEnabled === 'boolean' ? parsed.focusSoundEnabled : true,
@@ -960,7 +1023,8 @@ export function normalizeStateObject(parsed) {
       typeof parsed.lastBackupAt === 'number' && Number.isFinite(parsed.lastBackupAt) && parsed.lastBackupAt > 0
         ? parsed.lastBackupAt
         : null,
-    focusStats: normalizeFocusStats(parsed.focusStats),
+    focusStats,
+    dailyFocusLog,
     categories,
     folders,
     classSchedule,
@@ -1001,12 +1065,14 @@ export function createStarterState() {
     sidebarAccentTint: DEFAULT_SIDEBAR_ACCENT_TINT,
     scheduleShowSunday: false,
     sortMode: 'manual',
+    statusFilter: 'all',
     dueFilter: 'all',
     statsCollapsed: false,
     focusSoundEnabled: true,
     focusNotificationEnabled: false,
     lastBackupAt: null,
     focusStats: {},
+    dailyFocusLog: {},
     categories: createDefaultCategories(),
     folders: [createDefaultFolder()],
     classSchedule: [],
@@ -1089,8 +1155,10 @@ export function getPriorityCount() {
 export function getTodayFocusStats() {
   const todayKey = getTodayYMD();
   const entry = state.focusStats && state.focusStats[todayKey];
+  const statMinutes = entry && Number.isFinite(entry.minutes) ? entry.minutes : 0;
+  const logMinutes = state.dailyFocusLog && Number.isFinite(state.dailyFocusLog[todayKey]) ? state.dailyFocusLog[todayKey] : 0;
   return {
-    minutes: entry && Number.isFinite(entry.minutes) ? entry.minutes : 0,
+    minutes: Math.max(statMinutes, logMinutes),
     sessions: entry && Number.isFinite(entry.sessions) ? entry.sessions : 0,
   };
 }
@@ -1438,7 +1506,8 @@ export function extractBackupPayload(parsed) {
       typeof t.text !== 'string' ||
       (t.notes !== undefined && typeof t.notes !== 'string') ||
       (t.subtasks !== undefined && !Array.isArray(t.subtasks)) ||
-      (t.archived !== undefined && typeof t.archived !== 'boolean')
+      (t.archived !== undefined && typeof t.archived !== 'boolean') ||
+      (t.completedAt !== undefined && t.completedAt !== null && typeof t.completedAt !== 'number')
   );
   if (badTask) {
     return { error: 'Ada tugas dengan struktur tidak valid.' };
@@ -1454,6 +1523,12 @@ export function extractBackupPayload(parsed) {
     (payload.focusStats === null || typeof payload.focusStats !== 'object' || Array.isArray(payload.focusStats))
   ) {
     return { error: 'Statistik fokus pada backup tidak valid.' };
+  }
+  if (
+    payload.dailyFocusLog !== undefined &&
+    (payload.dailyFocusLog === null || typeof payload.dailyFocusLog !== 'object' || Array.isArray(payload.dailyFocusLog))
+  ) {
+    return { error: 'Log fokus harian pada backup tidak valid.' };
   }
   if (payload.folders !== undefined && !Array.isArray(payload.folders)) {
     return { error: 'Daftar folder pada backup tidak valid.' };
@@ -1570,12 +1645,30 @@ export function mergeBackupPayload(rawPayload) {
   if (!state.focusStats || typeof state.focusStats !== 'object') {
     state.focusStats = {};
   }
+  if (!state.dailyFocusLog || typeof state.dailyFocusLog !== 'object') {
+    state.dailyFocusLog = {};
+  }
   Object.entries(incoming.focusStats || {}).forEach(([ymd, entry]) => {
     const prev = state.focusStats[ymd] || { minutes: 0, sessions: 0 };
+    const mergedMinutes = Math.max(prev.minutes, entry.minutes, state.dailyFocusLog[ymd] || 0);
     state.focusStats[ymd] = {
-      minutes: Math.max(prev.minutes, entry.minutes),
+      minutes: mergedMinutes,
       sessions: Math.max(prev.sessions, entry.sessions),
     };
+    if (mergedMinutes > 0) {
+      state.dailyFocusLog[ymd] = mergedMinutes;
+    }
+  });
+  Object.entries(incoming.dailyFocusLog || {}).forEach(([ymd, mins]) => {
+    const mergedMinutes = Math.max(state.dailyFocusLog[ymd] || 0, mins);
+    if (mergedMinutes > 0) {
+      state.dailyFocusLog[ymd] = mergedMinutes;
+      const prevStat = state.focusStats[ymd] || { minutes: 0, sessions: 0 };
+      state.focusStats[ymd] = {
+        minutes: Math.max(prevStat.minutes, mergedMinutes),
+        sessions: prevStat.sessions,
+      };
+    }
   });
 
   let addedSchedule = 0;
@@ -1931,6 +2024,7 @@ export function addTask({
     isPriority: canPin,
     archived: false,
     createdAt: Date.now(),
+    completedAt: validStatus === 'done' ? Date.now() : null,
     notes: typeof notes === 'string' ? notes : '',
     subtasks: normalizeSubtasks(subtasks),
   };
@@ -1947,10 +2041,12 @@ export function completeRecurringTask(task) {
     dueDate: task.dueDate,
     isPriority: task.isPriority,
     archived: task.archived,
+    completedAt: task.completedAt || null,
     subtasks: Array.isArray(task.subtasks) ? task.subtasks.map((s) => ({ ...s })) : [],
   };
 
   const completedCopyId = generateId();
+  const completedAtNow = Date.now();
   const completedCopy = {
     id: completedCopyId,
     text: task.text,
@@ -1961,7 +2057,8 @@ export function completeRecurringTask(task) {
     dueDate: task.dueDate || getTodayYMD(),
     isPriority: false,
     archived: true,
-    createdAt: Date.now(),
+    createdAt: completedAtNow,
+    completedAt: completedAtNow,
     notes: typeof task.notes === 'string' ? task.notes : '',
     subtasks: prevSnapshot.subtasks.map((s) => ({ ...s })),
   };
@@ -1971,6 +2068,7 @@ export function completeRecurringTask(task) {
   task.dueDate = nextDue;
   task.status = 'todo';
   task.archived = false;
+  task.completedAt = null;
   task.isPriority = false;
   task.subtasks = Array.isArray(task.subtasks)
     ? task.subtasks.map((s) => ({ ...s, done: false }))
@@ -1987,6 +2085,7 @@ export function completeRecurringTask(task) {
       active.status = prevSnapshot.status;
       active.dueDate = prevSnapshot.dueDate;
       active.archived = prevSnapshot.archived;
+      active.completedAt = prevSnapshot.completedAt;
       active.subtasks = prevSnapshot.subtasks.map((s) => ({ ...s }));
       active.isPriority = prevSnapshot.isPriority && getPriorityCount() < MAX_PRIORITIES;
     }
@@ -2016,9 +2115,11 @@ export function toggleTaskDone(taskId) {
 
   task.status = nextStatus;
   if (nextStatus === 'done') {
+    task.completedAt = Date.now();
     if (task.isPriority) task.isPriority = false;
   } else {
     task.archived = false;
+    task.completedAt = null;
   }
   saveState();
   hooks.renderAll();
@@ -2035,9 +2136,11 @@ export function updateTaskStatus(taskId, nextStatus) {
 
   task.status = nextStatus;
   if (nextStatus === 'done') {
+    task.completedAt = Date.now();
     if (task.isPriority) task.isPriority = false;
   } else {
     task.archived = false;
+    task.completedAt = null;
   }
   saveState();
   hooks.renderAll();
@@ -2243,6 +2346,7 @@ export function duplicateTask(taskId) {
     isPriority: false,
     archived: false,
     createdAt: Date.now(),
+    completedAt: null,
     notes: typeof source.notes === 'string' ? source.notes : '',
     subtasks: Array.isArray(source.subtasks)
       ? source.subtasks.map((s) => ({

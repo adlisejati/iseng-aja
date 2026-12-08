@@ -6,7 +6,7 @@ import {
   FOLDER_COLORS,
   CATEGORY_COLORS,
   DEFAULT_ACCENT_HEX,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 
 // =========================================
 // General & Validation Helpers
@@ -168,6 +168,14 @@ export function formatTimerMMSS(totalSeconds) {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function getTimeOfDayGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour >= 4 && hour < 11) return 'Selamat pagi';
+  if (hour >= 11 && hour < 15) return 'Selamat siang';
+  if (hour >= 15 && hour < 18) return 'Selamat sore';
+  return 'Selamat malam';
 }
 
 // =========================================
@@ -805,6 +813,30 @@ export function iconAlertTriangle(size = 16) {
   );
 }
 
+export function iconMinimize2(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '4 14 10 14 10 20' } },
+      { tag: 'polyline', attrs: { points: '20 10 14 10 14 4' } },
+      { tag: 'line', attrs: { x1: '14', y1: '10', x2: '21', y2: '3' } },
+      { tag: 'line', attrs: { x1: '3', y1: '21', x2: '10', y2: '14' } },
+    ],
+    size
+  );
+}
+
+export function iconMaximize2(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '15 3 21 3 21 9' } },
+      { tag: 'polyline', attrs: { points: '9 21 3 21 3 15' } },
+      { tag: 'line', attrs: { x1: '21', y1: '3', x2: '14', y2: '10' } },
+      { tag: 'line', attrs: { x1: '3', y1: '21', x2: '10', y2: '14' } },
+    ],
+    size
+  );
+}
+
 export function iconScheduleDoc(size = 32) {
   const svg = createSvgIcon(
     [
@@ -1020,6 +1052,17 @@ export function applyCategoryDotStyle(el, colorValue, theme = 'warm-dark', baseC
   }
   el.className = `${baseClass} ${baseClass}--color-slate`;
   el.style.backgroundColor = '';
+}
+
+export function resolveCategoryColorValue(colorValue, theme = 'warm-dark') {
+  if (isPresetCategoryColor(colorValue)) {
+    return `var(--cat-color-${colorValue})`;
+  }
+  const hex = normalizeHexColor(colorValue);
+  if (hex) {
+    return getReadableColorForSurface(hex, theme === 'warm-light');
+  }
+  return 'var(--cat-color-slate)';
 }
 
 export function applyCategoryBarStyle(el, colorValue, theme = 'warm-dark', baseClass = 'cat-bar-fill') {

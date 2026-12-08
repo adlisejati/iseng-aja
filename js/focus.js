@@ -1,4 +1,4 @@
-import { FOCUS_PRESETS } from './constants.js?v=7';
+import { FOCUS_PRESETS } from './constants.js?v=8';
 import {
   getTodayYMD,
   getStatusLabel,
@@ -19,7 +19,7 @@ import {
   iconVolumeX,
   iconBell,
   iconBellOff,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 import {
   dom,
   state,
@@ -28,7 +28,7 @@ import {
   saveState,
   getTodayFocusStats,
   getCategoryColorKey,
-} from './state.js?v=7';
+} from './state.js?v=8';
 
 let focusAudioCtx = null;
 
@@ -121,11 +121,16 @@ export function recordFocusCompletion(minutes) {
   if (!state.focusStats || typeof state.focusStats !== 'object') {
     state.focusStats = {};
   }
+  if (!state.dailyFocusLog || typeof state.dailyFocusLog !== 'object') {
+    state.dailyFocusLog = {};
+  }
   const prev = state.focusStats[todayKey] || { minutes: 0, sessions: 0 };
+  const nextMinutes = Math.min(1440, Math.max(prev.minutes, state.dailyFocusLog[todayKey] || 0) + mins);
   state.focusStats[todayKey] = {
-    minutes: Math.min(1440, prev.minutes + mins),
+    minutes: nextMinutes,
     sessions: Math.min(200, prev.sessions + 1),
   };
+  state.dailyFocusLog[todayKey] = nextMinutes;
   saveState();
   hooks.renderDashboardStats();
 }

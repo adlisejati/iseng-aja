@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <div id="app-shell" class="app-shell">
@@ -387,88 +387,179 @@
             </div>
           </section>
 
-          <!-- Panel Ringkasan Statistik (Collapsible) -->
+          <!-- Panel Ringkasan Dashboard (Asymmetric Bento Grid + Compact Mode) -->
           <section id="stats-panel" class="stats-panel" aria-labelledby="stats-panel-heading">
-            <button type="button" id="stats-panel-toggle" class="stats-panel-header" aria-expanded="true" aria-controls="stats-panel-body">
-              <span class="stats-panel-title-wrap">
-                <svg class="icon icon-muted stats-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
+            <div class="stats-panel-header">
+              <div class="stats-panel-title-wrap">
                 <svg class="icon icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="18" y1="20" x2="18" y2="10"></line>
-                  <line x1="12" y1="20" x2="12" y2="4"></line>
-                  <line x1="6" y1="20" x2="6" y2="14"></line>
+                  <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+                  <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+                  <rect x="3" y="16" width="7" height="5" rx="1"></rect>
                 </svg>
-                <h2 id="stats-panel-heading" class="stats-panel-title">Ringkasan Statistik</h2>
-              </span>
-              <span id="stats-collapsed-summary" class="stats-collapsed-summary mono">0% selesai · 0 mnt fokus</span>
-            </button>
+                <h2 id="stats-panel-heading" class="stats-panel-title">Ringkasan Dashboard</h2>
+                <span id="dash-scope-badge" class="dash-scope-badge" hidden></span>
+              </div>
+              <button type="button" id="stats-panel-toggle" class="dash-compact-toggle" aria-expanded="true" aria-controls="stats-panel-body" title="Beralih antara mode Ringkas dan Perluas">
+                <span id="stats-toggle-icon" class="dash-toggle-icon" aria-hidden="true">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="4 14 10 14 10 20"></polyline>
+                    <polyline points="20 10 14 10 14 4"></polyline>
+                    <line x1="14" y1="10" x2="21" y2="3"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                  </svg>
+                </span>
+                <span id="stats-toggle-label">Ringkas</span>
+              </button>
+            </div>
 
+            <!-- Strip Mode Ringkas -->
+            <div id="stats-compact-strip" class="stats-compact-strip" hidden>
+              <div class="dash-compact-progress">
+                <span class="dash-compact-bar" aria-hidden="true">
+                  <span id="dash-compact-bar-fill" class="dash-compact-bar-fill"></span>
+                </span>
+                <span id="dash-compact-pct" class="dash-compact-pct mono">0%</span>
+                <span class="dash-compact-label">selesai</span>
+              </div>
+              <div class="dash-compact-pills">
+                <button type="button" id="dash-compact-active-btn" class="dash-compact-pill" title="Filter tugas aktif">
+                  <span id="dash-compact-active" class="mono">0</span>
+                  <span>aktif</span>
+                </button>
+                <button type="button" id="dash-compact-overdue-btn" class="dash-compact-pill" title="Filter tugas terlambat">
+                  <span id="dash-compact-overdue" class="mono">0</span>
+                  <span>terlambat</span>
+                </button>
+                <button type="button" id="dash-compact-focus-btn" class="dash-compact-pill" title="Buka Mode Fokus">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <circle cx="12" cy="12" r="6"></circle>
+                    <circle cx="12" cy="12" r="2"></circle>
+                  </svg>
+                  <span id="dash-compact-focus" class="mono">0 mnt</span>
+                  <span>fokus</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Body Asymmetric Bento Grid -->
             <div id="stats-panel-body" class="stats-panel-body">
-              <div class="dash-stat-grid">
-                <div class="dash-stat-card">
-                  <div class="dash-stat-label">Selesai</div>
-                  <div class="dash-stat-value-row">
-                    <span id="dash-stat-done" class="dash-stat-value mono">0</span>
-                    <span id="dash-stat-done-pct" class="dash-stat-pct mono">0%</span>
+              <div class="dash-bento-grid">
+                <!-- Kartu Utama: Hero Progres + Sapaan Waktu -->
+                <article class="dash-bento-card dash-hero-card">
+                  <div class="dash-ring-wrap">
+                    <svg id="dash-hero-ring-svg" class="dash-ring-svg" width="84" height="84" viewBox="0 0 88 88" role="img" aria-label="Progres penyelesaian tugas 0 persen">
+                      <circle class="dash-ring-track" cx="44" cy="44" r="36" fill="none" stroke-width="6.5"></circle>
+                      <circle id="dash-hero-ring-fill" class="dash-ring-fill" cx="44" cy="44" r="36" fill="none" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="226.19" stroke-dashoffset="226.19" transform="rotate(-90 44 44)"></circle>
+                    </svg>
+                    <div class="dash-ring-center">
+                      <span id="dash-hero-pct" class="dash-ring-pct mono">0%</span>
+                      <span class="dash-ring-sub">selesai</span>
+                    </div>
                   </div>
-                  <div id="dash-stat-done-sub" class="dash-stat-sub">dari 0 total tugas</div>
-                </div>
+                  <div class="dash-hero-copy">
+                    <span id="dash-hero-ratio" class="dash-hero-ratio mono">0 / 0 tugas</span>
+                    <h3 id="dash-hero-greeting" class="dash-hero-greeting">Selamat datang</h3>
+                    <p id="dash-hero-context" class="dash-hero-context">Workspace bersih. Tambahkan tugas pertama Anda di daftar kegiatan.</p>
+                  </div>
+                </article>
 
-                <div class="dash-stat-card">
-                  <div class="dash-stat-label">Belum Selesai</div>
-                  <div class="dash-stat-value-row">
-                    <span id="dash-stat-incomplete" class="dash-stat-value mono">0</span>
+                <!-- Kartu Ritme 7 Hari Terakhir -->
+                <article class="dash-bento-card dash-rhythm-card">
+                  <div class="dash-rhythm-head">
+                    <span class="dash-rhythm-title">Ritme 7 Hari Terakhir</span>
+                    <span id="dash-rhythm-detail" class="dash-rhythm-detail mono">Belum ada aktivitas</span>
                   </div>
-                  <div id="dash-stat-incomplete-sub" class="dash-stat-sub">0 To Do · 0 In Progress</div>
-                </div>
+                  <div id="dash-rhythm-bars" class="dash-rhythm-bars" role="group" aria-label="Aktivitas 7 hari terakhir"></div>
+                </article>
 
-                <button type="button" id="dash-stat-overdue-card" class="dash-stat-card dash-stat-card--interactive" title="Klik untuk memfilter tugas terlambat">
-                  <div class="dash-stat-label">Terlambat</div>
-                  <div class="dash-stat-value-row">
-                    <span id="dash-stat-overdue" class="dash-stat-value mono">0</span>
+                <!-- 3 Kartu Metrik Interaktif -->
+                <button type="button" id="dash-stat-active-card" class="dash-bento-card dash-metric-card dash-metric-card--active" aria-pressed="false" title="Klik untuk memfilter tugas aktif">
+                  <div class="dash-metric-head">
+                    <span class="dash-icon-badge dash-icon-badge--active" aria-hidden="true">
+                      <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 11 12 14 22 4"></polyline>
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                      </svg>
+                    </span>
+                    <span class="dash-metric-label">Aktif</span>
                   </div>
-                  <div id="dash-stat-overdue-sub" class="dash-stat-sub">Semua tepat waktu</div>
+                  <div id="dash-stat-incomplete" class="dash-metric-value mono">0</div>
+                  <div id="dash-stat-incomplete-sub" class="dash-metric-sub">0 To Do · 0 In Progress</div>
                 </button>
 
-                <div class="dash-stat-card">
-                  <div class="dash-stat-label">Waktu Fokus Hari Ini</div>
-                  <div class="dash-stat-value-row">
-                    <span id="dash-stat-focus-mins" class="dash-stat-value mono">0 mnt</span>
+                <button type="button" id="dash-stat-overdue-card" class="dash-bento-card dash-metric-card dash-metric-card--overdue" aria-pressed="false" title="Klik untuk memfilter tugas terlambat">
+                  <div class="dash-metric-head">
+                    <span class="dash-icon-badge dash-icon-badge--overdue" aria-hidden="true">
+                      <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                      </svg>
+                    </span>
+                    <span class="dash-metric-label">Terlambat</span>
                   </div>
-                  <div id="dash-stat-focus-sessions" class="dash-stat-sub mono">0 sesi hari ini</div>
+                  <div id="dash-stat-overdue" class="dash-metric-value mono">0</div>
+                  <div id="dash-stat-overdue-sub" class="dash-metric-sub">Semua tepat waktu</div>
+                </button>
+
+                <button type="button" id="dash-stat-focus-card" class="dash-bento-card dash-metric-card dash-metric-card--focus" title="Klik untuk membuka Mode Fokus">
+                  <div class="dash-metric-head">
+                    <span class="dash-icon-badge dash-icon-badge--focus" aria-hidden="true">
+                      <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <circle cx="12" cy="12" r="6"></circle>
+                        <circle cx="12" cy="12" r="2"></circle>
+                      </svg>
+                    </span>
+                    <span class="dash-metric-label">Waktu Fokus Hari Ini</span>
+                  </div>
+                  <div id="dash-stat-focus-mins" class="dash-metric-value mono">0 mnt</div>
+                  <div id="dash-stat-focus-sessions" class="dash-metric-sub mono">0 sesi hari ini · Buka Fokus</div>
+                </button>
+
+                <!-- Kartu Proporsi Status & Progres Kategori -->
+                <div class="dash-bento-card dash-breakdown-card">
+                  <div class="dash-status-block">
+                    <div class="dash-stacked-header">
+                      <span class="dash-stacked-title">Proporsi Status</span>
+                      <div id="dash-stacked-legend" class="dash-stacked-legend" role="group" aria-label="Filter berdasarkan status">
+                        <button type="button" class="dash-legend-btn" data-status-filter="done" aria-pressed="false" title="Filter tugas selesai">
+                          <span class="status-dot dash-dot--done" aria-hidden="true"></span>
+                          <span>Selesai</span>
+                          <span id="dash-seg-done-count" class="dash-legend-count mono">0</span>
+                        </button>
+                        <button type="button" class="dash-legend-btn" data-status-filter="in-progress" aria-pressed="false" title="Filter tugas sedang dikerjakan">
+                          <span class="status-dot dash-dot--progress" aria-hidden="true"></span>
+                          <span>Sedang Dikerjakan</span>
+                          <span id="dash-seg-progress-count" class="dash-legend-count mono">0</span>
+                        </button>
+                        <button type="button" class="dash-legend-btn" data-status-filter="todo" aria-pressed="false" title="Filter tugas belum mulai">
+                          <span class="status-dot dash-dot--todo" aria-hidden="true"></span>
+                          <span>Belum Mulai</span>
+                          <span id="dash-seg-todo-count" class="dash-legend-count mono">0</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div id="dash-stacked-bar" class="stacked-bar" role="img" aria-label="Proporsi status tugas">
+                      <div id="dash-seg-done" class="stacked-seg stacked-seg--done"></div>
+                      <div id="dash-seg-progress" class="stacked-seg stacked-seg--in-progress"></div>
+                      <div id="dash-seg-todo" class="stacked-seg stacked-seg--todo"></div>
+                    </div>
+                  </div>
+
+                  <div class="dash-breakdown-divider" aria-hidden="true"></div>
+
+                  <div class="dash-cat-block">
+                    <div class="dash-cat-head">
+                      <span class="dash-stacked-title">Progres per Kategori</span>
+                      <span id="dash-cat-hint" class="dash-cat-hint">Klik untuk filter</span>
+                    </div>
+                    <div id="dash-cat-summary" class="dash-cat-grid" aria-label="Ringkasan selesai per kategori"></div>
+                  </div>
                 </div>
               </div>
-
-              <div class="dash-stacked-section">
-                <div class="dash-stacked-header">
-                  <span class="dash-stacked-title">Proporsi Status</span>
-                  <div class="dash-stacked-legend">
-                    <span class="dash-legend-item">
-                      <span class="status-dot dash-dot--done" aria-hidden="true"></span>
-                      <span>Selesai</span>
-                      <span id="dash-seg-done-count" class="mono">0</span>
-                    </span>
-                    <span class="dash-legend-item">
-                      <span class="status-dot dash-dot--progress" aria-hidden="true"></span>
-                      <span>Sedang Dikerjakan</span>
-                      <span id="dash-seg-progress-count" class="mono">0</span>
-                    </span>
-                    <span class="dash-legend-item">
-                      <span class="status-dot dash-dot--todo" aria-hidden="true"></span>
-                      <span>Belum Mulai</span>
-                      <span id="dash-seg-todo-count" class="mono">0</span>
-                    </span>
-                  </div>
-                </div>
-                <div id="dash-stacked-bar" class="stacked-bar" role="img" aria-label="Proporsi status tugas">
-                  <div id="dash-seg-done" class="stacked-seg stacked-seg--done"></div>
-                  <div id="dash-seg-progress" class="stacked-seg stacked-seg--in-progress"></div>
-                  <div id="dash-seg-todo" class="stacked-seg stacked-seg--todo"></div>
-                </div>
-              </div>
-
-              <div id="dash-cat-summary" class="dash-cat-grid" aria-label="Ringkasan selesai dan belum selesai per kategori"></div>
             </div>
           </section>
 
@@ -581,14 +672,23 @@
                   <span id="due-count-overdue" class="due-chip-count mono">0</span>
                 </button>
               </div>
-              <button type="button" id="overdue-indicator" class="overdue-indicator" hidden title="Filter tugas terlambat">
-                <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-                <span id="overdue-indicator-text" class="mono">0 tugas terlambat</span>
-              </button>
+              <div class="db-subbar-indicators">
+                <button type="button" id="status-filter-indicator" class="status-filter-indicator" hidden title="Klik untuk menghapus filter status">
+                  <span id="status-filter-indicator-text">Status: Aktif</span>
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <button type="button" id="overdue-indicator" class="overdue-indicator" hidden title="Filter tugas terlambat">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                  </svg>
+                  <span id="overdue-indicator-text" class="mono">0 tugas terlambat</span>
+                </button>
+              </div>
             </div>
 
             <!-- Quick-Add Bar Pintar -->
@@ -1753,6 +1853,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=7"></script>
+  <script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

@@ -40,7 +40,7 @@
 - **Properti Profil (2 kolom khas Notion):** `Role/Status` (custom popover pill: `Fokus`, `Santai`, `Sibuk`, `Offline`), `Lokasi/Institusi` (opsional), dan Tautan Sosial (`GitHub`, `LinkedIn`, `Website`) yang dapat diedit dan dibuka di tab baru (`rel="noopener noreferrer"`). Validasi hanya mengizinkan protokol `https://` atau `http://`.
 - **Ringkasan Aktivitas (Read-only):** 3 blok stat datar (`#202020`, border `1px solid #2F2F2F`, `JetBrains Mono` tabular-nums): Total Tugas Selesai, Tugas Aktif, Rasio Selesai (%), ditambah breakdown jumlah tugas per kategori dinamis berupa bar tipis minimalis.
 - **Kategori Kustom (Custom Categories):** Bagian `Kategori Tugas` di halaman `Profil` (serta pemicu cepat di popover Kategori & Filter) untuk menambah kategori baru (nama + pilihan 6 warna matte: `Biru`, `Hijau`, `Amber`, `Terakota`, `Ungu`, `Slate` atau pilihan **Custom Color Picker** `<input type="color">` beserta kode Hex `#RRGGBB`), mengubah nama/warna, dan menghapus kategori secara inline (tugas yang memakai kategori terhapus otomatis dipindah ke kategori default `Umum` atau kategori pertama yang tersedia, disertai Undo Toast 5 detik). Kategori dasar pengguna baru adalah `Umum`, `Kerja`, dan `Pribadi`, sedangkan kategori bawaan lama (`Kuliah`, `Coding`, `Harian`) pada data `localStorage` atau backup lama tetap 100% kompatibel.
-- **Pengaturan Data & Backup Pintar:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, folder, kategori beserta warna hex kustom, catatan terstruktur `quickNotes`, tugas dengan `folderId` & `recurrence`, jadwal kelas `classSchedule` & `scheduleShowSunday`, preferensi tema termasuk `oled-black`, warna aksen preset/kustom `customAccentColor`, toggle `sidebarAccentTint`, serta custom cover/background) dan menyimpan timestamp `lastBackupAt`. Halaman `Profil` menampilkan pengingat halus bergaya Notion jika pengguna belum pernah backup atau `lastBackupAt` sudah lebih dari 7 hari. Tombol `Import Backup (.json)` memvalidasi struktur file (tetap kompatibel mundur dengan v1–v6) dan menyediakan dua aksi di panel konfirmasi inline: **"Gabungkan Data (Merge)"** (menggabungkan tugas, catatan, folder, kategori, dan jadwal kelas berdasarkan `id` tanpa menghapus data lokal yang belum ada di file) dan **"Timpa Semua Data"** (replace penuh).
+- **Pengaturan Data & Backup Pintar:** Tombol `Export Backup (.json)` mengunduh seluruh state (profil, folder, kategori beserta warna hex kustom, catatan terstruktur `quickNotes`, tugas dengan `folderId`, `recurrence`, dan `completedAt`, filter status `statusFilter`, jadwal kelas `classSchedule` & `scheduleShowSunday`, statistik fokus `focusStats` & `dailyFocusLog`, preferensi tema termasuk `oled-black`, warna aksen preset/kustom `customAccentColor`, toggle `sidebarAccentTint`, serta custom cover/background) dan menyimpan timestamp `lastBackupAt`. Halaman `Profil` menampilkan pengingat halus bergaya Notion jika pengguna belum pernah backup atau `lastBackupAt` sudah lebih dari 7 hari. Tombol `Import Backup (.json)` memvalidasi struktur file (tetap kompatibel mundur dengan v1–v7) dan menyediakan dua aksi di panel konfirmasi inline: **"Gabungkan Data (Merge)"** (menggabungkan tugas, catatan, folder, kategori, log fokus harian, dan jadwal kelas berdasarkan `id`/tanggal tanpa menghapus data lokal yang belum ada di file) dan **"Timpa Semua Data"** (replace penuh).
 - **Tampilan (Profil):** Bagian `Tampilan` di halaman Profil untuk memilih tema (`Warm Dark`, `Midnight Slate`, `OLED Black`, `Warm Light`), aksen warna (5 preset matte + **Custom Color Picker** `<input type="color">` yang tersinkron dua arah dengan input kode Hex `#RRGGBB` dan tombol 1-klik `Reset Warna`), toggle **Tint Aksen Sidebar** (default aktif `true` pada kunjungan pertama agar langsung memberi nuansa warna aksen halus, tetap menghormati preferensi tersimpan pengguna di `localStorage` dan bebas dimatikan kapan saja), **Cover Banner** (5 preset matte + unggah gambar lokal + posisi vertikal `Atas`/`Tengah`/`Bawah` + reset), serta **Background Workspace** (unggah gambar lokal + slider opasitas overlay `55%–95%`, default `82%` + tombol 1-klik `Hapus / Reset Background`), tersinkron penuh dengan kontrol Topbar.
 - **Undo Toast & Notifikasi:** Toast notifikasi minimalis di pojok kanan bawah (`#252525`, border `1px solid #2F2F2F`, durasi `5 detik`) untuk konfirmasi ekspor/impor backup, pembaruan profil/validasi tautan, serta tombol `Batalkan` (Undo) setiap kali pengguna menghapus tugas/kategori/folder/catatan, menjadwalkan ulang tugas berulang, atau membersihkan tugas selesai di `Arsip Selesai`.
 
@@ -75,16 +75,17 @@
 - **Timer Pomodoro:** Angka besar `JetBrains Mono` dengan preset `Fokus 25m`, `Deep Work 50m`, `Istirahat 5m`, serta input durasi custom (`1–120` menit).
 - **Kontrol, Audio & Notifikasi Browser:** Tombol `Mulai`/`Jeda`, `Reset`, toggle bunyi notifikasi (chime lembut murni Web Audio API saat sesi selesai), serta toggle opsional **Notifikasi Browser** (`Notification.requestPermission()` hanya diminta saat pengguna mengaktifkan toggle secara eksplisit; menampilkan notifikasi sistem saat sesi selesai bersamaan dengan chime, atau fallback ramah jika izin ditolak / browser tidak mendukung).
 - **Live Title & Mini-Pill:** Memperbarui `document.title` secara langsung saat timer berjalan (mis. `24:59 • Fokus — Daily Workspace`), dan menampilkan mini-pill timer di Topbar saat Mode Fokus diminimalkan.
-- **Persistensi Statistik Fokus:** Total menit dan jumlah sesi fokus per tanggal (`YYYY-MM-DD`) tersimpan di `localStorage` (`focusStats`) dan ikut dalam Export/Import Backup JSON.
+- **Persistensi Statistik Fokus:** Total menit dan jumlah sesi fokus per tanggal (`YYYY-MM-DD`) tersimpan di `localStorage` (`focusStats` serta peta ringkas `dailyFocusLog` yang memetakan `YYYY-MM-DD -> menit fokus`) dan ikut dalam Export/Import Backup JSON.
 
-### J. Ringkasan Statistik di Dashboard
-- **Panel Lipat Minimalis:** Panel bergaya Notion Callout/Grid di halaman `Daily Tasks` tepat di atas area database `Daftar Kegiatan`, dapat dilipat/dibuka lewat toggle dan state lipatnya (`statsCollapsed`) tersimpan di `localStorage`.
-- **4 Kartu Metrik (`JetBrains Mono`):**
-  1. `Selesai` (jumlah tugas selesai & persentase penyelesaian).
-  2. `Belum Selesai` (jumlah tugas aktif dengan rincian `To Do` + `In Progress`).
-  3. `Terlambat` (berwarna `--danger-text` saat > 0, dapat diklik untuk langsung memfilter tugas terlambat).
-  4. `Waktu Fokus Hari Ini` (total menit fokus & jumlah sesi hari ini).
-- **Visualisasi Murni CSS:** Bar progres tersegmentasi (*stacked bar*) untuk proporsi status (`Selesai`, `Sedang Dikerjakan`, `Belum Mulai`) dan ringkasan jumlah tugas selesai vs belum selesai per kategori dinamis (default `Umum`, `Kerja`, `Pribadi`), responsif di Mobile (`390px`) maupun Desktop (`1280px`).
+### J. Ringkasan Dashboard (Asymmetric Bento Grid)
+- **Tata Letak Asymmetric Bento Grid & Mode Ringkas:** Panel bergaya Notion Callout/Bento di halaman `Daily Tasks` tepat di atas area database `Daftar Kegiatan` (hairline border `1px`, sudut membulat konsisten, dan surface tint halus yang menyatu dengan warna aksen aktif di seluruh 4 tema: `Warm Dark`, `Midnight Slate`, `OLED Black`, `Warm Light`). Dilengkapi tombol toggle **`Ringkas` / `Perluas`** di pojok header (`statsCollapsed` tersimpan di `localStorage`) yang menyusutkan dashboard menjadi 1 strip horizontal ramping berisi persentase progres, jumlah aktif, jumlah terlambat, dan menit fokus hari ini.
+- **Kartu Utama (Hero Progres):** Menampilkan **SVG Circular Progress Ring** (elemen SVG statis dengan animasi transisi `stroke-dashoffset` halus tanpa `innerHTML`) berisi persentase penyelesaian tugas pada folder aktif, didampingi **sapaan berbasis waktu perangkat** (`Selamat pagi` / `Selamat siang` / `Selamat sore` / `Selamat malam` + nama pengguna dari profil bila dikustomisasi) serta 1 baris ringkasan kontekstual dinamis (jumlah tugas jatuh tempo hari ini/terlambat, status *"Semua selesai tepat waktu"*, atau ajakan lembut saat workspace kosong).
+- **3 Kartu Metrik Interaktif (Click-to-Filter):** Kartu `Aktif`, `Terlambat`, dan `Waktu Fokus Hari Ini` dengan ikon Lucide `16px` (`stroke-width: 1.75`) di dalam badge lembut berwarna semantik matte, angka `font-variant-numeric: tabular-nums`, dan micro-caption:
+  1. Klik **Aktif** -> menerapkan filter status tugas aktif (`statusFilter: 'active'`) dan scroll halus ke daftar tugas.
+  2. Klik **Terlambat** -> langsung mengaktifkan chip filter tenggat `Terlambat` (`dueFilter: 'overdue'`, dengan indikator visual jelas saat angka > 0) dan scroll halus ke daftar tugas.
+  3. Klik **Waktu Fokus Hari Ini** -> langsung membuka tampilan **Mode Fokus**.
+- **Mini Bar Ritme 7 Hari (`Ritme 7 Hari Terakhir`):** Visualisasi 7 batang vertikal proporsional murni CSS (`Sen`–`Min`, menyorot hari ini) di dalam kartu aktivitas yang menggabungkan riwayat penyelesaian tugas (`completedAt` pada tugas selesai & arsip) dan catatan menit fokus harian (`dailyFocusLog`), lengkap dengan keterangan angka saat di-hover atau difokuskan.
+- **Proporsi Status & Progres Kategori Interaktif:** Bilah **Proporsi Status** berupa *segmented pill bar* dengan legend interaktif yang dapat diklik untuk memfilter status (`Selesai`, `Sedang Dikerjakan`, `Belum Mulai`), ditambah grid ringkas **Progres per Kategori** dengan *horizontal progress bar* tipis menggunakan warna masing-masing kategori (`--cat-color`), rasio `selesai / total`, serta dapat diklik untuk memfilter kategori tersebut (hanya menampilkan kategori relevan atau pesan singkat saat belum ada tugas), responsif di Mobile (`390px`) maupun Desktop (`1280px`).
 
 ### K. Fitur Kemudahan Pakai (Quality of Life)
 - **Quick-Add Bar Pintar:** Input tambah tugas cepat di atas database yang saat difokuskan memunculkan baris chip 1-klik (`Hari Ini`, `Besok`, `Minggu Ini`, toggle `Prioritas`, pilihan kategori kustom dinamis, pemilih `Folder`, dan pemilih `Pengulangan` berbasis custom popover) sehingga tugas lengkap dapat dibuat langsung tanpa membuka drawer atau date picker.
@@ -93,7 +94,7 @@
 - **Konsistensi Tombol `Esc`:** Menutup layer dari atas ke bawah secara berurutan (`Modal Shortcut / Command Palette -> Popover -> Mode Fokus / Side Peek Drawer -> Mobile Sidebar -> Konfirmasi Import -> blur input aktif`).
 
 ### L. Responsif Mobile/Android & PWA
-- **Installable PWA:** Menggunakan `manifest.json` dan Service Worker `sw.js` dengan versi cache `daily-workspace-v7` (strategi Network-First dengan fallback cache, `self.skipWaiting()`, `self.clients.claim()`, dan pembersihan seluruh cache versi lama saat aktivasi) serta parameter cache-busting `?v=7` pada aset inti (`style.css?v=7`, `js/main.js?v=7`) dan registrasi seluruh 8 modul `js/*.js?v=7` (termasuk `js/schedule.js?v=7`) di `CORE_ASSETS` agar pengguna desktop dan mobile Android mendapat pembaruan terbaru secara otomatis dan tetap dapat menggunakan aplikasi saat offline.
+- **Installable PWA:** Menggunakan `manifest.json` dan Service Worker `sw.js` dengan versi cache `daily-workspace-v8` (strategi Network-First dengan fallback cache, `self.skipWaiting()`, `self.clients.claim()`, dan pembersihan seluruh cache versi lama saat aktivasi) serta parameter cache-busting `?v=8` pada aset inti (`style.css?v=8`, `js/main.js?v=8`) dan registrasi seluruh 8 modul `js/*.js?v=8` (termasuk `js/schedule.js?v=8`) di `CORE_ASSETS` agar pengguna desktop dan mobile Android mendapat pembaruan terbaru secara otomatis dan tetap dapat menggunakan aplikasi saat offline.
 
 ### M. Custom Workspace Folder (Multi-Folder / Space)
 - **Navigasi Sidebar:** Bagian `Folders` pada Sidebar kiri di bawah navigasi utama, dilengkapi tombol `+ Folder Baru` dengan form input inline minimalis (tanpa modal `prompt`).
@@ -172,6 +173,7 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "sidebarAccentTint": true,
     "scheduleShowSunday": false,
     "sortMode": "manual|due|priority|newest",
+    "statusFilter": "all|active|todo|in-progress|done",
     "dueFilter": "all|today|overdue",
     "statsCollapsed": false,
     "focusSoundEnabled": true,
@@ -179,6 +181,9 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "lastBackupAt": null,
     "focusStats": {
       "YYYY-MM-DD": { "minutes": 0, "sessions": 0 }
+    },
+    "dailyFocusLog": {
+      "YYYY-MM-DD": 0
     },
     "categories": [
       { "id": "cat-umum", "name": "Umum", "color": "slate|#RRGGBB" },
@@ -193,7 +198,9 @@ Agen **DILARANG** menambahkan atau merancang fitur di luar batasan berikut agar 
     "folderNotes": {
       "umum": { "content": "", "updatedAt": 0 }
     },
-    "tasks": [],
+    "tasks": [
+      { "id": "...", "text": "...", "status": "todo|in-progress|done", "completedAt": "timestamp|null" }
+    ],
     "profile": {
       "name": "Pengguna",
       "bio": "",

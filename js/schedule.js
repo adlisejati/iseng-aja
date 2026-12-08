@@ -3,7 +3,7 @@ import {
   MAX_SCHEDULE_ITEMS,
   SCHEDULE_DAYS,
   SCHEDULE_COLORS,
-} from './constants.js?v=7';
+} from './constants.js?v=8';
 import {
   generateId,
   sanitizeLinkURL,
@@ -34,7 +34,7 @@ import {
   iconEdit,
   iconTrash,
   iconCheck,
-} from './utils.js?v=7';
+} from './utils.js?v=8';
 import {
   dom,
   state,
@@ -47,11 +47,11 @@ import {
   getDefaultCategoryName,
   addTask,
   setPage,
-} from './state.js?v=7';
+} from './state.js?v=8';
 import {
   getFolderById,
   createQuickNote,
-} from './folders.js?v=7';
+} from './folders.js?v=8';
 
 let scheduleTickerId = null;
 
