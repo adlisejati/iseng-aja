@@ -1,9 +1,15 @@
-const CACHE_NAME = 'daily-workspace-v3';
+const CACHE_NAME = 'daily-workspace-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=3',
-  './app.js?v=3',
+  './style.css?v=4',
+  './js/main.js?v=4',
+  './js/constants.js',
+  './js/utils.js',
+  './js/state.js',
+  './js/folders.js',
+  './js/focus.js',
+  './js/render.js',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',

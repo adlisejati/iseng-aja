@@ -394,21 +394,6 @@ textarea {
   min-width: 0;
 }
 
-.workspace-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
 .workspace-name {
   font-size: 13px;
   font-weight: 600;
@@ -471,6 +456,7 @@ textarea {
 .sidebar-item.is-active {
   background-color: var(--bg-hover-strong);
   color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--border-color);
 }
 
 .sidebar-item.is-active .icon {
@@ -714,6 +700,8 @@ textarea {
 }
 
 .cover-actions-inner {
+  position: relative;
+  z-index: 1;
   max-width: 860px;
   height: 100%;
   margin: 0 auto;
@@ -1872,14 +1860,6 @@ button.category-pill:hover {
   min-width: 0;
 }
 
-.popover-swatch {
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  border: 1px solid var(--border-strong);
-  flex-shrink: 0;
-}
-
 .popover-check {
   color: var(--accent);
   flex-shrink: 0;
@@ -1897,10 +1877,6 @@ button.category-pill:hover {
   justify-content: center;
   padding: 12vh var(--space-4) var(--space-4);
   background-color: var(--overlay);
-}
-
-.cmd-overlay[hidden] {
-  display: none;
 }
 
 .cmd-modal {
@@ -3040,10 +3016,6 @@ button.workspace-brand:hover {
 .kanban-card,
 .cal-task-card {
   box-shadow: var(--shadow-card);
-}
-
-.sidebar-item.is-active {
-  box-shadow: inset 0 0 0 1px var(--border-color);
 }
 
 .progress-fill.is-complete {
@@ -4844,11 +4816,6 @@ button.workspace-brand:hover {
   inset: 0;
   background: linear-gradient(180deg, transparent 48%, rgba(0, 0, 0, 0.28) 100%);
   pointer-events: none;
-}
-
-.cover-actions-inner {
-  position: relative;
-  z-index: 1;
 }
 
 /* =========================================

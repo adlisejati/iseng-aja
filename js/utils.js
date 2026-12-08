@@ -1,0 +1,607 @@
+import {
+  SVG_NS,
+  STATUSES,
+  MONTHS_SHORT_ID,
+  FOLDER_COLORS,
+} from './constants.js';
+
+// =========================================
+// General & Validation Helpers
+// =========================================
+export function generateId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `t_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Returns the normalized href for http(s) URLs, '' for empty input, or null when invalid.
+ */
+export function sanitizeLinkURL(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 200 || !/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (!url.hostname) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+export function getStatusLabel(statusKey) {
+  const found = STATUSES.find((s) => s.key === statusKey);
+  return found ? found.label : 'To Do';
+}
+
+export function isMobileViewport() {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+export function autoResizeTextarea(el, minHeight) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+}
+
+export function isEditableTarget(el) {
+  if (!(el instanceof Element)) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(el.isContentEditable || el.closest('[contenteditable="true"]'));
+}
+
+// =========================================
+// Local Date & Time Helpers (Zero UTC Shift)
+// =========================================
+export function toYMD(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayYMD() {
+  return toYMD(new Date());
+}
+
+export function isValidYMD(str) {
+  if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const [y, m, d] = str.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function parseYMD(str) {
+  if (!isValidYMD(str)) return new Date();
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function addDaysYMD(ymd, offsetDays) {
+  const dt = parseYMD(ymd);
+  dt.setDate(dt.getDate() + offsetDays);
+  return toYMD(dt);
+}
+
+export function isTaskOverdue(task) {
+  return Boolean(task.dueDate && task.status !== 'done' && task.dueDate < getTodayYMD());
+}
+
+export function formatShortDueDate(ymd) {
+  if (!isValidYMD(ymd)) return '';
+  const today = getTodayYMD();
+  if (ymd === today) return 'Hari ini';
+  if (ymd === addDaysYMD(today, 1)) return 'Besok';
+  if (ymd === addDaysYMD(today, -1)) return 'Kemarin';
+
+  const dt = parseYMD(ymd);
+  const nowYear = new Date().getFullYear();
+  const base = `${dt.getDate()} ${MONTHS_SHORT_ID[dt.getMonth()]}`;
+  return dt.getFullYear() === nowYear ? base : `${base} ${dt.getFullYear()}`;
+}
+
+export function getMonthGridCells(year, month) {
+  const firstOfMonth = new Date(year, month, 1);
+  const startOffset = (firstOfMonth.getDay() + 6) % 7; // Monday = 0, Sunday = 6
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+  const cells = [];
+  for (let i = 0; i < totalCells; i += 1) {
+    const dt = new Date(year, month, 1 - startOffset + i);
+    cells.push({
+      ymd: toYMD(dt),
+      day: dt.getDate(),
+      isOutside: dt.getMonth() !== month,
+    });
+  }
+  return cells;
+}
+
+export function formatIndonesianDate(date) {
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return `${days[date.getDay()]}, ${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+export function formatTimeHHMM(timestamp) {
+  const d = new Date(timestamp);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${formatIndonesianDate(d)}, ${hh}:${mm}`;
+}
+
+export function formatTimerMMSS(totalSeconds) {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function resolveQuickDueDate(preset) {
+  const today = getTodayYMD();
+  if (preset === 'today') return today;
+  if (preset === 'tomorrow') return addDaysYMD(today, 1);
+  if (preset === 'week') {
+    const dt = parseYMD(today);
+    const dayOfWeek = (dt.getDay() + 6) % 7; // Mon = 0 .. Sun = 6
+    const daysUntilSunday = 6 - dayOfWeek;
+    return addDaysYMD(today, daysUntilSunday >= 2 ? daysUntilSunday : 7);
+  }
+  return null;
+}
+
+// =========================================
+// Safe DOM Element Builder (XSS-safe textContent)
+// =========================================
+export function createEl(tag, options = {}, ...children) {
+  const el = document.createElement(tag);
+  if (options && typeof options === 'object') {
+    if (options.className) el.className = options.className;
+    if (options.id) el.id = options.id;
+    if (options.type && 'type' in el) el.type = options.type;
+    if (options.title) el.title = options.title;
+    if (options.text !== undefined) el.textContent = String(options.text);
+    if (options.dataset && typeof options.dataset === 'object') {
+      Object.entries(options.dataset).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) el.dataset[k] = String(v);
+      });
+    }
+    if (options.attrs && typeof options.attrs === 'object') {
+      Object.entries(options.attrs).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+      });
+    }
+  }
+  children.flat().forEach((child) => {
+    if (child === null || child === undefined || child === false) return;
+    if (child instanceof Node) {
+      el.appendChild(child);
+    } else {
+      el.appendChild(document.createTextNode(String(child)));
+    }
+  });
+  return el;
+}
+
+export function createCategoryPillContent(category) {
+  const frag = document.createDocumentFragment();
+  frag.appendChild(createEl('span', { className: 'status-dot' }));
+  frag.appendChild(createEl('span', { text: category }));
+  return frag;
+}
+
+// =========================================
+// Lucide SVG Icon Builders
+// =========================================
+export function createSvgIcon(shapes, size = 16) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  shapes.forEach(({ tag, attrs }) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+    svg.appendChild(node);
+  });
+  return svg;
+}
+
+export function iconCheck(size = 12) {
+  return createSvgIcon([{ tag: 'polyline', attrs: { points: '20 6 9 17 4 12' } }], size);
+}
+
+export function iconPlus(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'line', attrs: { x1: '12', y1: '5', x2: '12', y2: '19' } },
+      { tag: 'line', attrs: { x1: '5', y1: '12', x2: '19', y2: '12' } },
+    ],
+    size
+  );
+}
+
+export function iconGrip(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '9', cy: '5', r: '1' } },
+      { tag: 'circle', attrs: { cx: '9', cy: '12', r: '1' } },
+      { tag: 'circle', attrs: { cx: '9', cy: '19', r: '1' } },
+      { tag: 'circle', attrs: { cx: '15', cy: '5', r: '1' } },
+      { tag: 'circle', attrs: { cx: '15', cy: '12', r: '1' } },
+      { tag: 'circle', attrs: { cx: '15', cy: '19', r: '1' } },
+    ],
+    size
+  );
+}
+
+export function iconPin(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'line', attrs: { x1: '12', y1: '17', x2: '12', y2: '22' } },
+      {
+        tag: 'path',
+        attrs: {
+          d: 'M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z',
+        },
+      },
+    ],
+    size
+  );
+}
+
+export function iconTrash(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M3 6h18' } },
+      { tag: 'path', attrs: { d: 'M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2' } },
+      { tag: 'path', attrs: { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' } },
+    ],
+    size
+  );
+}
+
+export function iconRotateCcw(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '1 4 1 10 7 10' } },
+      { tag: 'path', attrs: { d: 'M3.51 15a9 9 0 1 0 2.13-9.36L1 10' } },
+    ],
+    size
+  );
+}
+
+export function iconFile(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' } },
+      { tag: 'polyline', attrs: { points: '14 2 14 8 20 8' } },
+    ],
+    size
+  );
+}
+
+export function iconLayout(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '2' } },
+      { tag: 'line', attrs: { x1: '3', y1: '9', x2: '21', y2: '9' } },
+      { tag: 'line', attrs: { x1: '9', y1: '21', x2: '9', y2: '9' } },
+    ],
+    size
+  );
+}
+
+export function iconCalendar(size = 12) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '4', width: '18', height: '18', rx: '2', ry: '2' } },
+      { tag: 'line', attrs: { x1: '16', y1: '2', x2: '16', y2: '6' } },
+      { tag: 'line', attrs: { x1: '8', y1: '2', x2: '8', y2: '6' } },
+      { tag: 'line', attrs: { x1: '3', y1: '10', x2: '21', y2: '10' } },
+    ],
+    size
+  );
+}
+
+export function iconChevronLeft(size = 14) {
+  return createSvgIcon([{ tag: 'polyline', attrs: { points: '15 18 9 12 15 6' } }], size);
+}
+
+export function iconChevronRight(size = 14) {
+  return createSvgIcon([{ tag: 'polyline', attrs: { points: '9 18 15 12 9 6' } }], size);
+}
+
+export function iconCheckCircle(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M22 11.08V12a10 10 0 1 1-5.93-9.14' } },
+      { tag: 'polyline', attrs: { points: '22 4 12 14.01 9 11.01' } },
+    ],
+    size
+  );
+}
+
+export function iconAlertCircle(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+      { tag: 'line', attrs: { x1: '12', y1: '8', x2: '12', y2: '12' } },
+      { tag: 'line', attrs: { x1: '12', y1: '16', x2: '12.01', y2: '16' } },
+    ],
+    size
+  );
+}
+
+export function iconPanelRight(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '3', width: '18', height: '18', rx: '2' } },
+      { tag: 'line', attrs: { x1: '15', y1: '3', x2: '15', y2: '21' } },
+    ],
+    size
+  );
+}
+
+export function iconCheckSquare(size = 12) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '9 11 12 14 22 4' } },
+      { tag: 'path', attrs: { d: 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11' } },
+    ],
+    size
+  );
+}
+
+export function iconPlay(size = 14) {
+  return createSvgIcon([{ tag: 'polygon', attrs: { points: '5 3 19 12 5 21 5 3' } }], size);
+}
+
+export function iconPause(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '6', y: '4', width: '4', height: '16' } },
+      { tag: 'rect', attrs: { x: '14', y: '4', width: '4', height: '16' } },
+    ],
+    size
+  );
+}
+
+export function iconTarget(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '6' } },
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '2' } },
+    ],
+    size
+  );
+}
+
+export function iconVolume2(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+      { tag: 'path', attrs: { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' } },
+      { tag: 'path', attrs: { d: 'M19.07 4.93a10 10 0 0 1 0 14.14' } },
+    ],
+    size
+  );
+}
+
+export function iconVolumeX(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polygon', attrs: { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' } },
+      { tag: 'line', attrs: { x1: '23', y1: '9', x2: '17', y2: '15' } },
+      { tag: 'line', attrs: { x1: '17', y1: '9', x2: '23', y2: '15' } },
+    ],
+    size
+  );
+}
+
+export function iconHelpCircle(size = 14) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '10' } },
+      { tag: 'path', attrs: { d: 'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3' } },
+      { tag: 'line', attrs: { x1: '12', y1: '17', x2: '12.01', y2: '17' } },
+    ],
+    size
+  );
+}
+
+export function iconFolder(size = 16) {
+  return createSvgIcon(
+    [{ tag: 'path', attrs: { d: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z' } }],
+    size
+  );
+}
+
+export function iconBookOpen(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' } },
+      { tag: 'path', attrs: { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' } },
+    ],
+    size
+  );
+}
+
+export function iconBriefcase(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '2', y: '7', width: '20', height: '14', rx: '2', ry: '2' } },
+      { tag: 'path', attrs: { d: 'M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16' } },
+    ],
+    size
+  );
+}
+
+export function iconCode(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polyline', attrs: { points: '16 18 22 12 16 6' } },
+      { tag: 'polyline', attrs: { points: '8 6 2 12 8 18' } },
+    ],
+    size
+  );
+}
+
+export function iconHome(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' } },
+      { tag: 'polyline', attrs: { points: '9 22 9 12 15 12 15 22' } },
+    ],
+    size
+  );
+}
+
+export function iconLayers(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'polygon', attrs: { points: '12 2 2 7 12 12 22 7 12 2' } },
+      { tag: 'polyline', attrs: { points: '2 17 12 22 22 17' } },
+      { tag: 'polyline', attrs: { points: '2 12 12 17 22 12' } },
+    ],
+    size
+  );
+}
+
+export function iconMoreHorizontal(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'circle', attrs: { cx: '12', cy: '12', r: '1' } },
+      { tag: 'circle', attrs: { cx: '19', cy: '12', r: '1' } },
+      { tag: 'circle', attrs: { cx: '5', cy: '12', r: '1' } },
+    ],
+    size
+  );
+}
+
+export function iconEdit(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7' } },
+      { tag: 'path', attrs: { d: 'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z' } },
+    ],
+    size
+  );
+}
+
+export function iconUpload(size = 16) {
+  return createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' } },
+      { tag: 'polyline', attrs: { points: '17 8 12 3 7 8' } },
+      { tag: 'line', attrs: { x1: '12', y1: '3', x2: '12', y2: '15' } },
+    ],
+    size
+  );
+}
+
+export function iconTasksDoc(size = 32) {
+  const svg = createSvgIcon(
+    [
+      { tag: 'rect', attrs: { x: '3', y: '5', width: '18', height: '14', rx: '2' } },
+      { tag: 'path', attrs: { d: 'M9 12l2 2 4-4' } },
+    ],
+    size
+  );
+  svg.setAttribute('class', 'icon page-icon-svg');
+  svg.setAttribute('stroke-width', '1.5');
+  return svg;
+}
+
+export function iconNotesDoc(size = 32) {
+  const svg = createSvgIcon(
+    [
+      { tag: 'path', attrs: { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' } },
+      { tag: 'polyline', attrs: { points: '14 2 14 8 20 8' } },
+      { tag: 'line', attrs: { x1: '16', y1: '13', x2: '8', y2: '13' } },
+      { tag: 'line', attrs: { x1: '16', y1: '17', x2: '8', y2: '17' } },
+    ],
+    size
+  );
+  svg.setAttribute('class', 'icon page-icon-svg');
+  svg.setAttribute('stroke-width', '1.5');
+  return svg;
+}
+
+export function createFolderIcon(iconKey, size = 16) {
+  if (iconKey === 'book-open') return iconBookOpen(size);
+  if (iconKey === 'briefcase') return iconBriefcase(size);
+  if (iconKey === 'code') return iconCode(size);
+  if (iconKey === 'home') return iconHome(size);
+  if (iconKey === 'layers') return iconLayers(size);
+  return iconFolder(size);
+}
+
+export function createFolderDot(colorKey) {
+  const safeColor = FOLDER_COLORS.some((c) => c.key === colorKey) ? colorKey : 'slate';
+  return createEl('span', {
+    className: `folder-color-dot folder-dot--${safeColor}`,
+    attrs: { 'aria-hidden': 'true' },
+  });
+}
+
+// =========================================
+// Viewport Clamping for Floating Popovers
+// =========================================
+export function clampPopoverPosition(popoverEl, triggerEl, pad = 12) {
+  const docW = document.documentElement.clientWidth || window.innerWidth;
+  const docH = document.documentElement.clientHeight || window.innerHeight;
+  const vv = window.visualViewport;
+  const vw = vv ? Math.min(docW, vv.width) : docW;
+  const vh = vv ? Math.min(docH, vv.height) : docH;
+
+  popoverEl.style.top = '0px';
+  popoverEl.style.left = '0px';
+  popoverEl.style.maxHeight = '';
+  popoverEl.style.overflowY = '';
+  popoverEl.style.visibility = 'hidden';
+  popoverEl.hidden = false;
+
+  const rect = triggerEl.getBoundingClientRect();
+  let popRect = popoverEl.getBoundingClientRect();
+
+  if (popRect.height > vh - pad * 2) {
+    popoverEl.style.maxHeight = `${Math.max(160, vh - pad * 2)}px`;
+    popoverEl.style.overflowY = 'auto';
+    popRect = popoverEl.getBoundingClientRect();
+  }
+
+  let left = rect.left;
+  if (left + popRect.width > vw - pad) {
+    left = rect.right - popRect.width;
+  }
+  left = Math.max(pad, Math.min(left, vw - pad - popRect.width));
+
+  let top = rect.bottom + 6;
+  const spaceBelow = vh - rect.bottom - 6 - pad;
+  const spaceAbove = rect.top - 6 - pad;
+  if (top + popRect.height > vh - pad) {
+    if (spaceAbove >= popRect.height || spaceAbove > spaceBelow) {
+      top = rect.top - popRect.height - 6;
+    }
+  }
+  top = Math.max(pad, Math.min(top, vh - pad - popRect.height));
+
+  popoverEl.style.top = `${Math.round(top)}px`;
+  popoverEl.style.left = `${Math.round(left)}px`;
+  popoverEl.style.visibility = '';
+}

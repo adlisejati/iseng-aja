@@ -62,7 +62,7 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 - **Quick Find / Command Palette (`Ctrl + K`)**
   - Mencari tugas (termasuk catatan & sub-tugas), berpindah halaman/tampilan (`List`, `Board`, `Calendar`), mengganti tema (`Warm Dark`, `Midnight Slate`, `Warm Light`), mengubah preferensi tampilan, atau membuat tugas baru secara cepat melalui keyboard.
 - **Responsif Mobile/Android & Dukungan PWA (Offline / Installable)**
-  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v3`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, serta parameter cache-busting `?v=3` untuk `style.css` dan `app.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
+  - **Installable PWA:** Dilengkapi `manifest.json` (`display: standalone`, tema `#191919`, ikon SVG/PNG adaptif `192px` & `512px`) dan Service Worker `sw.js` (`daily-workspace-v4`, strategi **Network-First dengan fallback cache**, `self.skipWaiting()`, `self.clients.claim()`, pembersihan cache versi lama, registrasi seluruh modul `js/*.js`, serta parameter cache-busting `?v=4` untuk `style.css` dan `js/main.js`) agar dapat di-install ke Home Screen Android maupun Desktop, otomatis mendapat pembaruan terbaru, dan tetap berjalan saat offline.
   - **Android & Mobile UX:** Sidebar mobile (`<= 768px`) otomatis tertutup setelah memilih halaman navigasi, toolbar database rapi tanpa horizontal overflow, Kanban *horizontal swipe* dengan `scroll-snap`, Side Peek Drawer tampil full-screen (`100vw`, `100dvh`), popover/Date Picker otomatis bergeser agar tetap dalam batas viewport (`visualViewport`), custom scrollbar tipis mengikuti tema aktif, serta `font-size: 16px` pada input/textarea di layar `<= 640px` untuk mencegah *auto-zoom* browser mobile.
 
 ## Keyboard Shortcuts
@@ -78,11 +78,18 @@ Aplikasi web pengelola kegiatan dan catatan harian bergaya **Notion Dark Mode** 
 
 ## Struktur File
 
-- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=3`), dan ikon SVG inline bergaya Lucide.
+- `index.html` — Struktur semantic HTML5, metadata PWA (`manifest`, `theme-color`), aset berversi (`?v=4`), entry point `<script type="module" src="js/main.js?v=4">`, dan ikon SVG inline bergaya Lucide.
 - `style.css` — Design system berbasis CSS Custom Properties (`:root`), custom scrollbar bertema, layer custom background/cover, dan layout responsif desktop/mobile.
-- `app.js` — Manajemen state (multi-folder, custom background/cover + kompresi `<canvas>`), event delegation, drag-and-drop, custom popover, registrasi Service Worker, dan persistensi `localStorage`.
+- `js/` — Arsitektur Vanilla ES Modules tanpa build tool/bundler:
+  - `js/constants.js` — Konstanta default (tema, aksen, cover, kategori, ikon folder, shortcut keyboard, schema version).
+  - `js/utils.js` — Helper tanggal/waktu, pembuat elemen DOM aman (`createEl` via `textContent`), SVG Lucide helper, dan viewport clamping popover.
+  - `js/state.js` — Manajemen state, migrasi & load/save `localStorage`, normalisasi data, undo stack, helper kompresi `<canvas>`, dan export/import backup JSON.
+  - `js/folders.js` — Logika CRUD Custom Workspace Folder dan penyaringan data per folder.
+  - `js/focus.js` — Logika Mode Fokus, Pomodoro timer, Web Audio API chime, dan pencatatan menit fokus harian.
+  - `js/render.js` — Fungsi render seluruh UI (Sidebar, Dashboard Statistik, List, Board, Calendar, Catatan Kilat, Arsip, Profil, Side Peek Drawer, Command Palette, Modal Shortcut).
+  - `js/main.js` — Entry point inisialisasi, event delegation global, keyboard shortcuts, dan registrasi Service Worker.
 - `manifest.json` — Konfigurasi Web App Manifest untuk instalasi PWA di Android & Desktop.
-- `sw.js` — Service Worker ringan (Network-First + cache fallback) untuk dukungan offline.
+- `sw.js` — Service Worker ringan (`daily-workspace-v4`, Network-First + cache fallback untuk seluruh aset & modul ES) untuk dukungan offline.
 - `icons/` — Ikon aplikasi PWA (`icon.svg`, `icon-192.png`, `icon-512.png`).
 - `.nojekyll` — Penanda agar GitHub Pages menyajikan seluruh file statis langsung tanpa pemrosesan Jekyll.
 - `PRD.md` — Dokumen spesifikasi produk dan batasan ruang lingkup.
